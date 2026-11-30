@@ -1,0 +1,49 @@
+# NR Signup
+
+The News N' Roses newsletter signup form. One plugin replaces the Forminator signup form,
+*NR Beehiiv Forminator* and *NR Meta Forminator*.
+
+## How a signup flows
+
+1. The reader submits `[nr_signup]`. With JavaScript it posts to `POST /wp-json/nr/v1/signup`.
+   Without JavaScript, or if the script is delayed, it posts to `admin-post.php` and the page reloads with the result.
+2. The server checks the email, the honeypot, Cloudflare Turnstile (optional) and an
+   8-per-10-minutes-per-IP rate limit. It then saves the signup **before calling anything external**.
+3. Beehiiv lookup (`/subscriptions/by_email`) → subscribe → classify:
+   `new` · `reactivated` (was unsubscribed) · `existing` · `unknown`.
+4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`
+   (Conversions API). Only these return `{ fire: true, event_id }`, and the browser then fires the Pixel
+   with that same `event_id`. Meta merges the two events into one conversion.
+5. If Beehiiv or Meta fail, the reader still sees success. The signup retries in the background
+   (1 min, 5 min, 15 min, 1 h, 4 h, 12 h) through Action Scheduler (or WP-Cron if WooCommerce is off).
+   If it still fails, an alert email is sent.
+
+The same email submitted twice within 10 minutes counts once.
+
+## Setup
+
+1. Activate **NR Signup**. Its settings start with the values from the old NR Beehiiv / NR Meta plugins.
+2. **NR Signup → Settings**: check the Graph API version. Optionally add Turnstile keys.
+   Secrets can live in `wp-config.php` instead:
+   `NR_SIGNUP_BEEHIIV_API_KEY`, `NR_SIGNUP_META_ACCESS_TOKEN`, `NR_SIGNUP_TURNSTILE_SECRET_KEY`.
+3. Cloudflare → Rules → Managed Transforms → turn on **Add visitor location headers**
+   (city/zip for Beehiiv and Meta; replaces ip-api.com).
+4. Put the form on a page: the WPBakery element **NR Signup Form**, or the shortcode
+
+   ```
+   [nr_signup location="subscribe-page"]
+   ```
+
+   Options: `button`, `placeholder`, `fineprint`, `success_title`, `success_text`, `location`,
+   `layout="inline|stacked"`, `theme="light|dark"`, `accent="#cc0000"`, `redirect="https://…"`.
+5. **NR Signup → Signups** shows each signup, its result, what was sent to Meta, and a health check.
+
+## Tests
+
+```
+php wp-content/plugins/nr-signup/tests/run.php
+cd wp-content/plugins/nr-signup/tests && npm install && npm test
+```
+
+Both run offline. They also run in the deploy workflow, and a failure stops the deploy.
+`tests/` is never uploaded to the server.

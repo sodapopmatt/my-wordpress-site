@@ -1,0 +1,11 @@
+{
+  "name": "nr-signup-tests",
+  "private": true,
+  "description": "Browser tests for the NR Signup form (jsdom). Not deployed.",
+  "scripts": {
+    "test": "node form.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  }
+}

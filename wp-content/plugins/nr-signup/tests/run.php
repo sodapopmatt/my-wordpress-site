@@ -1,0 +1,520 @@
+<?php
+/**
+ * Offline tests for NR Signup.  Run:  php wp-content/plugins/nr-signup/tests/run.php
+ * Exit code 0 = all passed.
+ */
+
+require __DIR__ . '/bootstrap.php';
+
+const PUB   = 'pub_test';
+const PIXEL = '960459449899072';
+
+function configure(array $extra = []) {
+    t_settings($extra + [
+        'beehiiv_publication_id' => PUB,
+        'beehiiv_api_key'        => 'bh_key',
+        'meta_pixel_id'          => PIXEL,
+        'meta_access_token'      => 'meta_secret_token',
+        'meta_graph_version'     => 'v24.0',
+    ]);
+}
+
+function server(array $extra = []): array {
+    return $extra + [
+        'HTTP_CF_CONNECTING_IP' => '203.0.113.9',
+        'REMOTE_ADDR'           => '10.0.0.1',
+        'HTTP_USER_AGENT'       => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+        'HTTP_CF_IPCITY'        => 'Pasadena',
+        'HTTP_CF_REGION_CODE'   => 'CA',
+        'HTTP_CF_POSTAL_CODE'   => '91101',
+        'HTTP_CF_IPCOUNTRY'     => 'US',
+    ];
+}
+
+function params(array $extra = []): array {
+    return $extra + [
+        'email'    => '  New.Reader@Example.com ',
+        'page_url' => 'https://www.newsnroses.com/subscribe/?utm_source=facebook&utm_campaign=fall&fbclid=IwAR0abcDEF123_-xyz',
+        'referrer' => 'https://l.facebook.com/',
+        'location' => 'subscribe-page',
+        'fbp'      => 'fb.1.1732900000000.1234567890',
+    ];
+}
+
+function beehiiv_lookup(int $code, ?string $status = null) {
+    t_http('GET', '/subscriptions/by_email/', t_resp($code, $status === null ? ['errors' => []] : ['data' => ['status' => $status]]));
+}
+
+function beehiiv_create(...$responses) {
+    t_http('POST', 'api.beehiiv.com', ...$responses);
+}
+
+function created_now(string $status = 'validating') {
+    return t_resp(201, ['data' => ['id' => 'sub_1', 'status' => $status, 'created' => time()]]);
+}
+
+function meta_ok() {
+    t_http('POST', 'graph.facebook.com', t_resp(200, ['events_received' => 1, 'fbtrace_id' => 'x']));
+}
+
+function meta_payload(int $i = 0): array {
+    $calls = t_calls('graph.facebook.com');
+    return json_decode($calls[$i]['args']['body'], true);
+}
+
+/* ====================================================================== */
+
+test('New subscriber: subscribed, CAPI sent, browser told to fire with the same event_id', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+
+    eq($r['http'], 200, 'HTTP 200');
+    eq($r['body']['ok'], true, 'ok');
+    eq($r['body']['fire'], true, 'fire = true');
+    eq($r['body']['event_id'], $row['event_id'], 'browser event_id = stored event_id');
+    eq($row['status'], 'new', 'status new');
+    eq($row['capi_status'], 'sent', 'CAPI sent');
+    eq($row['email'], 'new.reader@example.com', 'email normalised');
+    eq(count(t_calls('graph.facebook.com')), 1, 'exactly one CAPI call');
+
+    $p = meta_payload();
+    $e = $p['data'][0];
+    eq($e['event_id'], $row['event_id'], 'CAPI event_id matches');
+    eq($e['event_name'], 'CompleteRegistration', 'event name');
+    eq($e['action_source'], 'website', 'action_source');
+    eq($e['user_data']['em'][0], hash('sha256', 'new.reader@example.com'), 'em hashed');
+    eq($e['user_data']['client_ip_address'], '203.0.113.9', 'Cloudflare client IP');
+    eq($e['user_data']['fbp'], 'fb.1.1732900000000.1234567890', 'fbp passed through');
+    check((bool) preg_match('/^fb\.1\.\d{13}\.IwAR0abcDEF123_-xyz$/', $e['user_data']['fbc']), 'fbc built from fbclid on the page');
+    eq($e['user_data']['ct'][0], hash('sha256', 'pasadena'), 'city hashed');
+    eq($e['user_data']['st'][0], hash('sha256', 'ca'), 'state hashed');
+    eq($e['user_data']['zp'][0], hash('sha256', '91101'), 'zip hashed');
+    eq($e['user_data']['country'][0], hash('sha256', 'us'), 'country hashed');
+    eq($p['access_token'], 'meta_secret_token', 'token in body');
+    check(strpos(t_calls('graph.facebook.com')[0]['url'], 'meta_secret_token') === false, 'token NOT in URL');
+    check(strpos(t_calls('graph.facebook.com')[0]['url'], '/v24.0/' . PIXEL . '/events') !== false, 'correct endpoint');
+    check(!isset($p['test_event_code']), 'no test_event_code in production');
+    check(!isset($e['data_processing_options']), 'no LDU unless enabled');
+    check(abs($e['event_time'] - time()) < 5, 'event_time = submission time');
+
+    $create = null;
+    foreach (t_calls('api.beehiiv.com') as $c) { if ($c['method'] === 'POST') $create = json_decode($c['args']['body'], true); }
+    eq($create['email'], 'new.reader@example.com', 'Beehiiv email');
+    eq($create['utm_source'], 'facebook', 'Beehiiv utm_source from page URL');
+    eq($create['utm_campaign'], 'fall', 'Beehiiv utm_campaign');
+    eq($create['referring_site'], 'https://l.facebook.com/', 'Beehiiv referring_site');
+    eq($create['reactivate_existing'], true, 'reactivate_existing');
+    $fields = array_column($create['custom_fields'], 'value', 'name');
+    eq($fields['IP City'] ?? null, 'Pasadena', 'custom field IP City');
+    eq($fields['IP Zip'] ?? null, '91101', 'custom field IP Zip');
+    eq($fields['Device'] ?? null, 'Mobile', 'custom field Device');
+    check(strpos($fields['Signup Page'] ?? '', '/subscribe/') !== false, 'custom field Signup Page');
+});
+
+test('Existing subscriber: no conversion anywhere', function () {
+    configure();
+    beehiiv_lookup(200, 'active');
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => time() - 86400 * 300]]));
+
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+
+    eq($r['body']['ok'], true, 'reader still sees success');
+    eq($r['body']['fire'], false, 'fire = false');
+    eq($r['body']['event_id'], null, 'no event_id exposed');
+    eq($row['status'], 'existing', 'status existing');
+    eq($row['capi_status'], 'skipped', 'CAPI skipped');
+    eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
+});
+
+test('Previously unsubscribed (inactive) counts as a new subscriber', function () {
+    configure();
+    beehiiv_lookup(200, 'inactive');
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => time() - 86400 * 300]]));
+    meta_ok();
+
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq(NR_Signup_Store::instance()->last()['status'], 'reactivated', 'status reactivated');
+    eq($r['body']['fire'], true, 'fire = true');
+    eq(count(t_calls('graph.facebook.com')), 1, 'CAPI sent');
+});
+
+test('Contact with no subscription (unset) counts as new', function () {
+    configure();
+    beehiiv_lookup(200, 'unset');
+    beehiiv_create(created_now());
+    meta_ok();
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq($r['body']['fire'], true, 'fire = true');
+});
+
+test('Lookup fails: decided by creation time (new)', function () {
+    configure();
+    beehiiv_lookup(500);
+    beehiiv_create(created_now());
+    meta_ok();
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq(NR_Signup_Store::instance()->last()['status'], 'new', 'created just now = new');
+    eq($r['body']['fire'], true, 'fire = true');
+});
+
+test('Lookup fails: decided by creation time (existing)', function () {
+    configure();
+    beehiiv_lookup(500);
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => time() - 86400]]));
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq(NR_Signup_Store::instance()->last()['status'], 'existing', 'created yesterday = existing');
+    eq($r['body']['fire'], false, 'fire = false');
+});
+
+test('Lookup fails and no creation time: no conversion (unknown)', function () {
+    configure();
+    beehiiv_lookup(500);
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active']]));
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq(NR_Signup_Store::instance()->last()['status'], 'unknown', 'status unknown');
+    eq($r['body']['fire'], false, 'fire = false');
+    eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
+});
+
+test('Double submit within 10 minutes counts once', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+    NR_Signup_Processor::submit(params(), server(), []);
+    $r2 = NR_Signup_Processor::submit(params(['email' => 'NEW.READER@example.com']), server(), []);
+
+    eq($r2['body']['ok'], true, 'second submit looks successful');
+    eq($r2['body']['fire'], false, 'second submit does not fire');
+    eq(!empty($r2['body']['duplicate']), true, 'flagged duplicate');
+    eq(count(NR_Signup_Store::instance()->rows), 1, 'one row');
+    eq(count(t_calls('graph.facebook.com')), 1, 'one CAPI call');
+});
+
+test('Honeypot filled: looks successful, does nothing', function () {
+    configure();
+    $r = NR_Signup_Processor::submit(params(['nr_website' => 'http://spam.example']), server(), []);
+    eq($r['body']['ok'], true, 'ok (bot is not told)');
+    eq($r['body']['fire'], false, 'no fire');
+    eq(count(NR_Signup_Store::instance()->rows), 0, 'nothing saved');
+    eq(count(t_calls()), 0, 'no external calls');
+});
+
+test('Invalid email rejected with a friendly message', function () {
+    configure();
+    foreach (['', 'nope', 'a@b', 'a@@b.com', str_repeat('a', 190) . '@x.com'] as $bad) {
+        $r = NR_Signup_Processor::submit(params(['email' => $bad]), server(), []);
+        eq($r['http'], 400, "rejected: '" . substr($bad, 0, 12) . "'");
+    }
+    eq($r['body']['code'], 'invalid_email', 'code invalid_email');
+    check(strlen($r['body']['message']) > 10, 'has message');
+    eq(count(t_calls()), 0, 'no external calls');
+});
+
+test('Rate limit: 9th submission from one IP in 10 minutes is refused', function () {
+    configure();
+    beehiiv_lookup(200, 'active');
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => 1]]));
+    for ($i = 1; $i <= 8; $i++) {
+        $r = NR_Signup_Processor::submit(params(['email' => "r{$i}@example.com"]), server(), []);
+    }
+    eq($r['http'], 200, '8th accepted');
+    $r = NR_Signup_Processor::submit(params(['email' => 'r9@example.com']), server(), []);
+    eq($r['http'], 429, '9th refused');
+    eq($r['body']['code'], 'rate_limited', 'code rate_limited');
+});
+
+test('Turnstile passed: counts', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    t_http('POST', 'challenges.cloudflare.com', t_resp(200, ['success' => true]));
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+    $r = NR_Signup_Processor::submit(params(['turnstile_token' => 'tok']), server(), []);
+    eq($r['body']['fire'], true, 'fire = true');
+    eq(NR_Signup_Store::instance()->last()['bot_check'], 'passed', 'bot_check passed');
+});
+
+test('Turnstile failed: refused before anything is sent', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    t_http('POST', 'challenges.cloudflare.com', t_resp(200, ['success' => false, 'error-codes' => ['invalid-input-response']]));
+    $r = NR_Signup_Processor::submit(params(['turnstile_token' => 'bad']), server(), []);
+    eq($r['http'], 400, 'HTTP 400');
+    eq($r['body']['code'], 'verification_failed', 'code verification_failed');
+    eq(count(t_calls('beehiiv')), 0, 'Beehiiv not called');
+});
+
+test('Turnstile missing (widget blocked): subscribed but not counted', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+    eq($r['body']['ok'], true, 'reader sees success');
+    eq($r['body']['fire'], false, 'no fire');
+    eq($row['status'], 'new', 'still subscribed as new');
+    eq($row['capi_status'], 'skipped', 'CAPI skipped');
+    eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
+});
+
+test('Turnstile token expired: subscribed but not counted', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    t_http('POST', 'challenges.cloudflare.com', t_resp(200, ['success' => false, 'error-codes' => ['timeout-or-duplicate']]));
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $r = NR_Signup_Processor::submit(params(['turnstile_token' => 'old']), server(), []);
+    eq($r['body']['ok'], true, 'reader sees success');
+    eq($r['body']['fire'], false, 'no fire');
+    eq(NR_Signup_Store::instance()->last()['bot_check'], 'expired', 'bot_check expired');
+});
+
+test('Beehiiv down: reader sees success, retried later, then counted (CAPI only)', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(t_resp(503, 'down'), t_resp(503, 'down'), created_now());
+    meta_ok();
+
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+    eq($r['body']['ok'], true, 'reader sees success');
+    eq($r['body']['fire'], false, 'no browser fire (outcome unknown yet)');
+    eq($row['status'], 'retrying', 'status retrying');
+    eq($row['prior_state'], 'new', 'lookup result kept for the retry');
+    eq($GLOBALS['T']['scheduled'][0]['delay'] ?? null, 60, 'retry scheduled in 1 minute');
+
+    $lookups_before = count(t_calls('by_email'));
+    NR_Signup_Processor::run_retry((int) $row['id']);
+    $row = NR_Signup_Store::instance()->last();
+    eq($row['status'], 'new', 'retry: status new');
+    eq($row['capi_status'], 'sent', 'retry: CAPI sent');
+    eq(count(t_calls('by_email')), $lookups_before, 'retry does not look up again');
+    eq(meta_payload()['data'][0]['event_id'], $row['event_id'], 'same event_id');
+});
+
+test('Beehiiv not configured: signup saved and queued, never lost', function () {
+    t_settings(['meta_pixel_id' => PIXEL, 'meta_access_token' => 'x']);
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+    eq($r['body']['ok'], true, 'reader sees success');
+    eq($row['status'], 'retrying', 'queued');
+    eq($row['email'], 'new.reader@example.com', 'email kept');
+});
+
+test('Beehiiv rejects the address (400): reader told to check it', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(t_resp(400, ['errors' => [['message' => 'Invalid email']]]));
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq($r['http'], 422, 'HTTP 422');
+    eq($r['body']['code'], 'rejected', 'code rejected');
+    eq(NR_Signup_Store::instance()->last()['status'], 'failed', 'status failed');
+    eq(count($GLOBALS['T']['mail']), 0, 'no alert for a bad address');
+});
+
+test('Beehiiv keeps failing: gives up after max attempts and alerts once', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(t_resp(500, 'x'));
+    NR_Signup_Processor::submit(params(), server(), []);
+    $id = (int) NR_Signup_Store::instance()->last()['id'];
+    for ($i = 0; $i < 10; $i++) {
+        NR_Signup_Processor::run_retry($id);
+    }
+    $row = NR_Signup_Store::instance()->last();
+    eq($row['status'], 'failed', 'status failed');
+    eq((int) $row['beehiiv_attempts'], NR_Signup_Queue::max_attempts(), 'stopped at max attempts');
+    eq(count($GLOBALS['T']['mail']), 1, 'one alert email');
+});
+
+test('Meta down: browser still fires, CAPI retried with the same event_id', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    t_http('POST', 'graph.facebook.com', t_resp(500, ['error' => ['message' => 'oops']]), t_resp(200, ['events_received' => 1]));
+
+    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+    eq($r['body']['fire'], true, 'browser fires');
+    eq($row['capi_status'], 'retrying', 'CAPI retrying');
+
+    NR_Signup_Processor::run_retry((int) $row['id']);
+    $row = NR_Signup_Store::instance()->last();
+    eq($row['capi_status'], 'sent', 'CAPI sent on retry');
+    eq(meta_payload(1)['data'][0]['event_id'], meta_payload(0)['data'][0]['event_id'], 'same event_id both times');
+});
+
+test('Meta rejects the token: no retries, alert sent, token never stored', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    t_http('POST', 'graph.facebook.com', t_resp(400, ['error' => ['message' => 'Invalid OAuth access token meta_secret_token']]));
+    NR_Signup_Processor::submit(params(), server(), []);
+    $row = NR_Signup_Store::instance()->last();
+    eq($row['capi_status'], 'failed', 'CAPI failed');
+    eq(count($GLOBALS['T']['scheduled']), 0, 'not retried');
+    eq(count($GLOBALS['T']['mail']), 1, 'alert sent');
+    check(strpos($row['notes'], 'meta_secret_token') === false, 'token redacted from notes');
+});
+
+test('Meta not configured: subscribed, no fire, no CAPI', function () {
+    t_settings(['beehiiv_publication_id' => PUB, 'beehiiv_api_key' => 'k']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq($r['body']['fire'], false, 'no fire');
+    eq(NR_Signup_Store::instance()->last()['capi_status'], 'skipped', 'skipped');
+});
+
+test('Test event code and LDU are sent when set', function () {
+    configure(['meta_test_event_code' => 'TEST123', 'meta_ldu' => '1']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+    NR_Signup_Processor::submit(params(), server(), []);
+    $p = meta_payload();
+    eq($p['test_event_code'] ?? null, 'TEST123', 'test_event_code');
+    eq($p['data'][0]['data_processing_options'] ?? null, ['LDU'], 'LDU');
+    eq($p['data'][0]['data_processing_options_country'] ?? null, 0, 'LDU country 0 (geolocate)');
+});
+
+test('Events older than ~7 days are not sent to Meta', function () {
+    configure();
+    meta_ok();
+    $store = NR_Signup_Store::instance();
+    $id = $store->insert([
+        'created_at' => gmdate('Y-m-d H:i:s', time() - 8 * 86400), 'email' => 'old@example.com', 'email_hash' => 'h',
+        'status' => 'new', 'prior_state' => 'new', 'eligible' => 1, 'bot_check' => 'passed', 'event_id' => 'e1',
+        'capi_status' => 'retrying', 'capi_attempts' => 1, 'beehiiv_attempts' => 1, 'fire_browser' => 0,
+    ]);
+    NR_Signup_Processor::run_retry($id);
+    eq($store->get($id)['capi_status'], 'failed', 'marked failed');
+    eq(count(t_calls('graph.facebook.com')), 0, 'not sent');
+});
+
+test('Maintenance rescues stuck rows and scrubs old network data', function () {
+    configure();
+    $store = NR_Signup_Store::instance();
+    $stuck = $store->insert(['email' => 'a@example.com', 'email_hash' => 'a', 'status' => 'processing', 'capi_status' => 'pending', 'ip' => '1.1.1.1']);
+    $store->rows[$stuck]['updated_at'] = gmdate('Y-m-d H:i:s', time() - 3600);
+    $old = $store->insert(['email' => 'b@example.com', 'email_hash' => 'b', 'status' => 'new', 'capi_status' => 'sent', 'ip' => '2.2.2.2', 'user_agent' => 'UA', 'fbc' => 'x']);
+    $store->rows[$old]['created_at'] = gmdate('Y-m-d H:i:s', time() - 40 * 86400);
+
+    NR_Signup_Processor::maintenance();
+    eq(array_column($GLOBALS['T']['scheduled'], 'id'), [$stuck], 'stuck row re-queued');
+    eq($store->get($old)['ip'], null, 'old IP removed');
+    eq($store->get($old)['fbc'], null, 'old fbc removed');
+    eq($store->get($old)['email'], 'b@example.com', 'signup itself kept');
+    eq($store->get($stuck)['ip'], '1.1.1.1', 'recent row untouched');
+});
+
+test('Context: attribution precedence and validation', function () {
+    configure();
+    $cookies = [
+        'nr_attr'        => json_encode(['utm' => ['utm_source' => 'cookie_src'], 'referrer' => 'https://www.instagram.com/']),
+        'utm_source'     => 'legacy_src',
+        'referring_site' => 'https://legacy.example/',
+        '_fbc'           => 'fb.1.1732000000000.ClickFromCookie123',
+        'nr_vid'         => '3f2b8c1e-1d2a-4c3b-9a8b-0123456789ab',
+    ];
+
+    $c = NR_Signup_Context::build(['email' => 'x@example.com', 'page_url' => 'https://www.newsnroses.com/subscribe/'], server(), $cookies);
+    eq($c['utm'], ['utm_source' => 'cookie_src'], 'no UTMs on page: attribution cookie wins');
+    eq($c['referrer'], 'https://www.instagram.com/', 'referrer from attribution cookie');
+    eq($c['fbc'], 'fb.1.1732000000000.ClickFromCookie123', 'fbc from cookie');
+    eq($c['visitor_id'], '3f2b8c1e-1d2a-4c3b-9a8b-0123456789ab', 'visitor id');
+
+    unset($cookies['nr_attr']);
+    $c = NR_Signup_Context::build(['email' => 'x@example.com'], server(), $cookies);
+    eq($c['utm'], ['utm_source' => 'legacy_src'], 'falls back to the old WPBakery cookies');
+    eq($c['referrer'], 'https://legacy.example/', 'legacy referrer');
+
+    $c = NR_Signup_Context::build(['email' => 'x@example.com', 'page_url' => 'https://evil.example/?fbclid=IwAR0abcDEF123', 'fbc' => 'garbage', 'fbp' => 'fb.1.x.y'], server(), []);
+    eq($c['source_url'], '', 'foreign page_url ignored');
+    eq($c['fbc'], '', 'invalid fbc ignored; no fbclid trusted from a foreign URL');
+    eq($c['fbp'], '', 'invalid fbp ignored');
+
+    $c = NR_Signup_Context::build(['email' => 'x@example.com', 'referrer' => 'https://www.newsnroses.com/events/'], server(), []);
+    eq($c['referrer'], '', 'internal referrer is not a referring site');
+
+    $c = NR_Signup_Context::build(['email' => 'x@example.com'], ['REMOTE_ADDR' => '198.51.100.4', 'HTTP_CF_IPCOUNTRY' => 'XX'], []);
+    eq($c['ip'], '198.51.100.4', 'REMOTE_ADDR fallback');
+    eq($c['geo']['country'], '', 'unknown country dropped');
+
+    eq(NR_Signup_Context::meta_city('São Paulo'), 'sopaulo', 'city: lowercase letters only');
+    eq(NR_Signup_Context::meta_zip('91101-1234', 'US'), '91101', 'US zip: first 5');
+    eq(NR_Signup_Context::meta_state('CA', 'US'), 'ca', 'state code');
+    eq(NR_Signup_Context::meta_state('ON', 'CA'), '', 'non-US region not sent as state');
+});
+
+test('Attribution cookies: server re-issues _fbc/_fbp and keeps the click time', function () {
+    $now = 1764000000000;
+    $list = NR_Signup_Attribution::cookies_for(['fbclid' => 'IwAR0newClick123', 'utm' => ['utm_source' => 'facebook'], 'referrer' => 'https://m.facebook.com/', 'landing' => 'https://www.newsnroses.com/subscribe/'], ['_fbp' => 'fb.1.1732900000000.987'], $now);
+    $by = array_column($list, null, 'name');
+    eq($by['_fbc']['value'], 'fb.1.' . $now . '.IwAR0newClick123', 'new click → new _fbc');
+    eq($by['_fbc']['days'], 90, '_fbc lasts 90 days');
+    eq($by['_fbp']['value'], 'fb.1.1732900000000.987', '_fbp re-issued unchanged');
+    check(NR_Signup_Context::valid_uuid($by['nr_vid']['value']), 'visitor id generated');
+    eq(json_decode($by['nr_attr']['value'], true)['utm'], ['utm_source' => 'facebook'], 'UTMs stored');
+    eq($by['nr_attr']['httponly'], true, 'attribution cookie is HttpOnly');
+    eq($by['_fbc']['httponly'], false, '_fbc readable by the Pixel');
+
+    $list = NR_Signup_Attribution::cookies_for(['fbclid' => 'IwAR0newClick123'], ['_fbc' => 'fb.1.1700000000000.IwAR0newClick123'], $now);
+    eq(array_column($list, null, 'name')['_fbc']['value'], 'fb.1.1700000000000.IwAR0newClick123', 'same click → original timestamp kept');
+
+    eq(NR_Signup_Attribution::cookie_domain('www.newsnroses.com'), '.newsnroses.com', 'cookie domain matches the Pixel');
+    eq(NR_Signup_Attribution::cookie_domain('localhost'), '', 'localhost: host-only');
+});
+
+test('Settings: falls back to the old plugins; constants win', function () {
+    $GLOBALS['T']['options']['nr_beehiiv_api_key'] = 'old_bh';
+    $GLOBALS['T']['options']['nr_meta_graph_version'] = 'v22.0';
+    $GLOBALS['T']['options']['nr_meta_test_event_code'] = 'OLDTEST';
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), 'old_bh', 'old Beehiiv key used');
+    eq(NR_Signup_Settings::get('meta_graph_version'), 'v22.0', 'old graph version used');
+    eq(NR_Signup_Settings::get('meta_test_event_code'), '', 'old test event code NOT inherited');
+    t_settings(['beehiiv_api_key' => 'new_bh']);
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), 'new_bh', 'own setting wins');
+    unset($GLOBALS['T']['options']['nr_meta_graph_version']);
+    eq(NR_Signup_Settings::get('meta_graph_version'), NR_Signup_Settings::DEFAULT_GRAPH_VERSION, 'default graph version');
+});
+
+test('Form markup: accessible, works without JavaScript, escapes attributes', function () {
+    configure();
+    $html = NR_Signup_Form::render(['button' => 'Join <now>', 'location' => 'Subscribe Page!', 'accent' => '#cc0000', 'redirect' => 'https://evil.example/']);
+    check(strpos($html, 'action="https://www.newsnroses.com/wp-admin/admin-post.php"') !== false, 'posts to admin-post.php without JS');
+    check(strpos($html, 'name="action" value="nr_signup"') !== false, 'admin-post action');
+    check(strpos($html, 'type="email"') !== false && strpos($html, 'autocomplete="email"') !== false, 'email input with autocomplete');
+    check(strpos($html, '<label class="nr-signup__label"') !== false, 'has a label');
+    check(strpos($html, 'role="status"') !== false && strpos($html, 'aria-live="polite"') !== false, 'live status region');
+    check(strpos($html, 'name="nr_website"') !== false && strpos($html, 'tabindex="-1"') !== false, 'honeypot');
+    check(strpos($html, 'Join &lt;now&gt;') !== false, 'button text escaped');
+    check(strpos($html, 'data-location="subscribepage"') !== false, 'location slugged');
+    check(strpos($html, '--nr-accent:#cc0000') !== false, 'accent colour');
+    check(strpos($html, 'evil.example') === false, 'off-site redirect dropped');
+    check(strpos($html, 'nr-signup__turnstile') === false, 'no Turnstile box when not configured');
+});
+
+test('Form markup: no-JS result message after redirect', function () {
+    configure();
+    $_GET['nr_signup'] = 'ok';
+    $html = NR_Signup_Form::render([]);
+    check((bool) preg_match('/<form[^>]*hidden/', $html), 'form hidden after success');
+    check((bool) preg_match('/nr-signup__success" tabindex="-1">/', $html), 'success visible');
+    $_GET['nr_signup'] = 'invalid_email';
+    $html = NR_Signup_Form::render([]);
+    // second instance on the same page doesn't repeat the message
+    check(strpos($html, 'Please enter a valid email address.') === false, 'only the first form shows the result');
+    unset($_GET['nr_signup']);
+});
+
+/* ====================================================================== */
+
+$r = $GLOBALS['RESULTS'];
+echo "\n{$r['pass']} passed, {$r['fail']} failed\n";
+exit($r['fail'] === 0 ? 0 : 1);

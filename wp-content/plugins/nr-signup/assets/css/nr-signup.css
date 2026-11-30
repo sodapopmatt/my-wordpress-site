@@ -1,0 +1,332 @@
+/*
+ * NR Signup form.
+ * Selectors use a doubled root class (.nr-signup.nr-signup) so they beat the
+ * Salient theme's form styles without !important.
+ */
+
+.nr-signup {
+  --nr-accent: #cc0000;
+  --nr-accent-ink: #ffffff;
+  --nr-ink: #14161a;
+  --nr-muted: #5f6672;
+  --nr-field-bg: #ffffff;
+  --nr-field-border: #cfd4dc;
+  --nr-error: #b42318;
+  --nr-radius: 10px;
+  --nr-height: 54px;
+  max-width: 560px;
+  font-family: inherit;
+  color: var(--nr-ink);
+}
+
+.nr-signup--dark {
+  --nr-ink: #ffffff;
+  --nr-muted: rgba(255, 255, 255, 0.72);
+  --nr-field-bg: rgba(255, 255, 255, 0.08);
+  --nr-field-border: rgba(255, 255, 255, 0.32);
+  --nr-error: #ffb4ab;
+}
+
+.nr-signup.nr-signup *,
+.nr-signup.nr-signup *::before,
+.nr-signup.nr-signup *::after {
+  box-sizing: border-box;
+}
+
+.nr-signup.nr-signup .nr-signup__form {
+  margin: 0;
+  padding: 0;
+}
+
+.nr-signup.nr-signup .nr-signup__form[hidden] {
+  display: none;
+}
+
+/*
+ * Inline layout: field and button share a row. When there isn't room for a
+ * 220px field plus the button (phones, sidebars, narrow columns), the button
+ * wraps below and grows to full width. The field's huge flex-grow means it
+ * takes all spare space while they share a row.
+ */
+.nr-signup.nr-signup .nr-signup__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.nr-signup--stacked.nr-signup .nr-signup__row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+/* Visually hidden, still read by screen readers. */
+.nr-signup.nr-signup .nr-signup__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.nr-signup.nr-signup input.nr-signup__input {
+  flex: 999 1 220px;
+  min-width: 0;
+  width: auto;
+  height: var(--nr-height);
+  margin: 0;
+  padding: 0 18px;
+  font-family: inherit;
+  font-size: 16px; /* 16px stops iOS zooming in on focus */
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--nr-ink);
+  background: var(--nr-field-bg);
+  border: 1.5px solid var(--nr-field-border);
+  border-radius: var(--nr-radius);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nr-signup.nr-signup input.nr-signup__input::placeholder {
+  color: var(--nr-muted);
+  opacity: 1;
+}
+
+.nr-signup.nr-signup input.nr-signup__input:focus {
+  border-color: var(--nr-accent);
+  box-shadow: 0 0 0 4px rgba(204, 0, 0, 0.14);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nr-accent) 18%, transparent);
+}
+
+.nr-signup.nr-signup input.nr-signup__input[aria-invalid="true"] {
+  border-color: var(--nr-error);
+}
+
+.nr-signup.nr-signup button.nr-signup__button {
+  position: relative;
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--nr-height);
+  min-width: 140px;
+  margin: 0;
+  padding: 0 28px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--nr-accent-ink);
+  background: var(--nr-accent);
+  border: 0;
+  border-radius: var(--nr-radius);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: filter 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
+}
+
+.nr-signup--stacked.nr-signup input.nr-signup__input,
+.nr-signup--stacked.nr-signup button.nr-signup__button {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.nr-signup.nr-signup button.nr-signup__button:hover {
+  filter: brightness(0.92);
+}
+
+.nr-signup.nr-signup button.nr-signup__button:active {
+  transform: translateY(1px);
+}
+
+.nr-signup.nr-signup button.nr-signup__button:focus-visible {
+  outline: 3px solid var(--nr-accent);
+  outline-offset: 3px;
+}
+
+.nr-signup.nr-signup button.nr-signup__button:disabled {
+  cursor: progress;
+  filter: none;
+  transform: none;
+}
+
+/* Loading: keep the button's width, swap text for a spinner. */
+.nr-signup.nr-signup .nr-signup__spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.nr-signup[data-state="loading"] .nr-signup__button-text {
+  visibility: hidden;
+}
+
+.nr-signup[data-state="loading"] .nr-signup__spinner {
+  opacity: 1;
+  animation: nr-signup-spin 0.7s linear infinite;
+}
+
+@keyframes nr-signup-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Honeypot: off-screen, not display:none (some bots skip hidden fields). */
+.nr-signup.nr-signup .nr-signup__hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.nr-signup.nr-signup .nr-signup__turnstile:not(:empty) {
+  margin-top: 10px;
+}
+
+.nr-signup.nr-signup .nr-signup__status {
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--nr-muted);
+}
+
+.nr-signup.nr-signup .nr-signup__status:empty {
+  margin: 0;
+}
+
+.nr-signup.nr-signup .nr-signup__status.is-error {
+  color: var(--nr-error);
+  font-weight: 600;
+}
+
+.nr-signup.nr-signup .nr-signup__suggest {
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--nr-muted);
+}
+
+.nr-signup.nr-signup .nr-signup__suggest[hidden] {
+  display: none;
+}
+
+.nr-signup.nr-signup button.nr-signup__suggest-btn {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--nr-ink);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.nr-signup.nr-signup .nr-signup__fineprint {
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--nr-muted);
+}
+
+/* Success */
+.nr-signup.nr-signup .nr-signup__success {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: rgba(204, 0, 0, 0.06);
+  background: color-mix(in srgb, var(--nr-accent) 7%, transparent);
+  outline: none;
+  animation: nr-signup-in 0.35s ease-out both;
+}
+
+.nr-signup.nr-signup .nr-signup__success[hidden] {
+  display: none;
+}
+
+.nr-signup.nr-signup .nr-signup__check {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  stroke: var(--nr-accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nr-signup.nr-signup .nr-signup__check circle {
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: nr-signup-draw 0.5s ease-out 0.1s forwards;
+}
+
+.nr-signup.nr-signup .nr-signup__check path {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: nr-signup-draw 0.3s ease-out 0.5s forwards;
+}
+
+.nr-signup.nr-signup .nr-signup__success-title {
+  margin: 0;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--nr-ink);
+}
+
+.nr-signup.nr-signup .nr-signup__success-text {
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--nr-muted);
+}
+
+@keyframes nr-signup-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes nr-signup-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nr-signup.nr-signup .nr-signup__success,
+  .nr-signup.nr-signup .nr-signup__check circle,
+  .nr-signup.nr-signup .nr-signup__check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .nr-signup[data-state="loading"] .nr-signup__spinner {
+    animation-duration: 1.5s;
+  }
+}

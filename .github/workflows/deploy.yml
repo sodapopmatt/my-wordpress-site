@@ -28,6 +28,17 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      # Nothing is uploaded unless these pass. Tests run offline: no Beehiiv,
+      # Meta or Cloudflare calls. PHP is preinstalled on ubuntu-latest.
+      - name: Test NR Signup
+        run: |
+          find wp-content/plugins/nr-signup -name '*.php' -not -path '*/node_modules/*' -print0 \
+            | xargs -0 -n1 php -l > /dev/null
+          php wp-content/plugins/nr-signup/tests/run.php
+          cd wp-content/plugins/nr-signup/tests
+          npm ci --no-audit --no-fund
+          npm test
+
       - name: Build clean staging folder
         run: |
           mkdir -p staging
