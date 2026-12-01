@@ -145,23 +145,33 @@
 }
 
 /*
- * Hover: a soft fade to a slightly darker shade. No movement: the Salient
- * theme lifts buttons on hover, so transform/shadow/animation are reset here.
+ * Hover: a soft fade to a slightly darker shade, no movement.
+ *
+ * Salient fights this with two rules we must beat:
+ *   body[data-button-style="slightly_rounded_shadow"] .container-wrap button[type="submit"]:hover
+ *     { transform: translateY(-3px); box-shadow: 0 20px 38px ... !important }   (the "bounce")
+ *   button[type=submit]:hover { background-color: #cc0000 !important }          (kills the fade)
+ * Hence the extra-specific selector and !important on exactly these properties.
  */
-.nr-signup.nr-signup button.nr-signup__button:hover,
-.nr-signup.nr-signup button.nr-signup__button:focus,
-.nr-signup.nr-signup button.nr-signup__button:active {
+.nr-signup.nr-signup.nr-signup button.nr-signup__button:hover,
+.nr-signup.nr-signup.nr-signup button.nr-signup__button:focus,
+.nr-signup.nr-signup.nr-signup button.nr-signup__button:active {
   color: var(--nr-accent-ink);
-  transform: none;
-  box-shadow: none;
+  background-color: var(--nr-accent) !important;
+  transform: none !important;
+  box-shadow: none !important;
   animation: none;
   top: auto;
   margin: 0;
 }
 
-.nr-signup.nr-signup button.nr-signup__button:hover {
-  background: #a30000;
-  background: color-mix(in srgb, var(--nr-accent) 82%, #000);
+.nr-signup.nr-signup.nr-signup button.nr-signup__button:hover {
+  background-color: #a30000 !important;
+  background-color: color-mix(in srgb, var(--nr-accent) 82%, #000) !important;
+}
+
+.nr-signup.nr-signup.nr-signup button.nr-signup__button {
+  transition: background-color 0.25s ease !important;
 }
 
 .nr-signup.nr-signup button.nr-signup__button:focus-visible {
