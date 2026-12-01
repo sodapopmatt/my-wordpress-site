@@ -505,7 +505,7 @@
         return f.turnstile_site_key && s.secrets.turnstile_secret_key.set ? ['Turnstile on', 'ok'] : ['Honeypot only', 'muted'];
       } },
     { id: 'alerts', label: 'Alerts', icon: 'bell', Card: AlertsCard,
-      status: function (s, f) { return [f.alert_email || s.effective.admin_email || 'Admin email', 'muted']; } },
+      status: function (s, f) { return f.alert_email ? [f.alert_email, 'ok'] : ['Admin email', 'muted']; } },
     { id: 'form', label: 'Form', icon: 'admin-appearance', Card: FormCard,
       status: function (s, f) {
         return f.form_placeholder || f.form_button || f.form_accent || f.form_button_ink ? ['Customized', 'ok'] : ['Default look', 'muted'];
