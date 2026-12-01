@@ -118,6 +118,37 @@ test('New subscriber: Pixel fires once with the server event_id, success shown',
   check(signupEvent && signupEvent.counted === true, 'nr:signup event dispatched');
 });
 
+test('Redirect: goes to the thank-you page with the email filled in, after the Pixel fires', async () => {
+  const p = page({ responses: [{ status: 200, body: { ok: true, fire: true, event_id: 'evt-r' } }] });
+  p.$('[data-nr-signup]').setAttribute('data-redirect', 'https://www.newsnroses.com/thank-you/?email={email}');
+  const went = [];
+  p.w.NRSignup.navigate = (url) => went.push(url);
+  await p.submit('a+b@example.com');
+  check(p.calls.fbq.length === 1, 'Pixel fired first');
+  check(went.length === 0, 'waits a moment before leaving');
+  await tick(800);
+  check(went[0] === 'https://www.newsnroses.com/thank-you/?email=a%2Bb%40example.com', 'email filled in and encoded');
+});
+
+test('Redirect: none set → stays on the page', async () => {
+  const p = page({ responses: [{ status: 200, body: { ok: true, fire: false } }] });
+  const went = [];
+  p.w.NRSignup.navigate = (url) => went.push(url);
+  await p.submit('reader@example.com');
+  await tick(800);
+  check(went.length === 0 && p.state() === 'success', 'no redirect, success message shown');
+});
+
+test('Redirect: not on an error', async () => {
+  const p = page({ responses: [{ status: 422, body: { ok: false, code: 'rejected', message: 'Nope' } }] });
+  p.$('[data-nr-signup]').setAttribute('data-redirect', 'https://www.newsnroses.com/thank-you/');
+  const went = [];
+  p.w.NRSignup.navigate = (url) => went.push(url);
+  await p.submit('reader@example.com');
+  await tick(800);
+  check(went.length === 0, 'stays to show the error');
+});
+
 test('Existing subscriber: success shown, Pixel NOT fired', async () => {
   const p = page({ responses: [{ status: 200, body: { ok: true, fire: false, event_id: null } }] });
   await p.submit('reader@example.com');

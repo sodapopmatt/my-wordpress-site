@@ -496,7 +496,7 @@ test('Form markup: accessible, works without JavaScript, escapes attributes', fu
     check(strpos($html, 'Join &lt;now&gt;') !== false, 'button text escaped');
     check(strpos($html, 'data-location="subscribepage"') !== false, 'location slugged');
     check(strpos($html, '--nr-accent:#cc0000') !== false, 'accent colour');
-    check(strpos($html, 'evil.example') === false, 'off-site redirect dropped');
+    check(strpos($html, 'data-redirect="https://evil.example/"') !== false, 'author-chosen redirect kept (the no-JS path only allows this site)');
     check(strpos($html, 'nr-signup__turnstile') === false, 'no Turnstile box when not configured');
 });
 
@@ -619,6 +619,81 @@ test('Settings screen: Meta test connection reads the Pixel, sends no event', fu
     $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request(['meta_access_token' => 'typed_token']));
     check($r instanceof WP_Error && strpos($r->get_error_message(), 'Invalid OAuth') !== false, "Meta's error shown");
     check(strpos(t_calls('graph.facebook.com')[0]['url'], 'typed_token') !== false, 'typed (unsaved) token is what gets tested');
+});
+
+test('Meta test: "Missing Permission" on read explains it and asks for a test code', function () {
+    configure();
+    t_http('GET', 'graph.facebook.com', t_resp(400, ['error' => ['message' => '(#100) Missing Permission', 'code' => 100]]));
+    $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request(['meta_test_event_code' => '']));
+    check($r instanceof WP_Error, 'not reported as OK');
+    check(strpos($r->get_error_message(), 'normal for a Conversions API token') !== false, 'explains the token is probably fine');
+    check(strpos($r->get_error_message(), 'Test event code') !== false, 'tells you what to do');
+});
+
+test('Meta test: with a test code, sends one labelled test event only', function () {
+    configure();
+    t_http('POST', 'graph.facebook.com', t_resp(200, ['events_received' => 1, 'fbtrace_id' => 'x']));
+    $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request(['meta_test_event_code' => 'TEST5521']));
+    eq($r->data['ok'], true, 'OK');
+    eq($r->data['mode'], 'test_event', 'used the test-event check');
+    check(strpos($r->data['message'], 'Test events') !== false && strpos($r->data['message'], 'TEST5521') !== false, 'tells you where to look');
+
+    $calls = t_calls('graph.facebook.com');
+    eq(count($calls), 1, 'one request');
+    check(strpos($calls[0]['url'], '/v24.0/' . PIXEL . '/events') !== false, 'sent to the Pixel');
+    check(strpos($calls[0]['url'], 'meta_secret_token') === false, 'token not in URL');
+    $p = json_decode($calls[0]['args']['body'], true);
+    eq($p['test_event_code'], 'TEST5521', 'carries the test code');
+    eq($p['data'][0]['event_name'], 'NR Signup connection test', 'clearly labelled, not CompleteRegistration');
+
+    t_reset();
+    configure();
+    t_http('POST', 'graph.facebook.com', t_resp(400, ['error' => ['message' => 'Unsupported post request.', 'error_user_msg' => 'Object with ID 123 does not exist']]));
+    $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request(['meta_test_event_code' => 'TEST5521']));
+    check($r instanceof WP_Error && strpos($r->get_error_message(), 'does not exist') !== false, "Meta's detailed error shown");
+});
+
+test('Settings screen: saved secrets show only their last 4 characters', function () {
+    t_settings(['turnstile_secret_key' => '0x4AAAAAAAsecretVALUEz9Q2', 'meta_access_token' => 'short']);
+    $s    = NR_Signup_Admin_Api::state()['secrets'];
+    $json = json_encode(NR_Signup_Admin_Api::state());
+    eq($s['turnstile_secret_key']['set'], true, 'marked as saved');
+    eq($s['turnstile_secret_key']['hint'], 'z9Q2', 'last 4 shown');
+    check(strpos($json, '0x4AAAAAAAsecretVALUEz9Q2') === false && strpos($json, 'secretVALUE') === false, 'full secret never sent');
+    eq($s['meta_access_token']['hint'], '', 'very short secrets show no characters at all');
+});
+
+test('Redirect URL: cleaning keeps {email}, rejects non-web addresses', function () {
+    eq(NR_Signup_Settings::clean_redirect('https://www.newsnroses.com/thank-you/?email={email}'), 'https://www.newsnroses.com/thank-you/?email={email}', '{email} kept');
+    eq(NR_Signup_Settings::clean_redirect('/thank-you/?email={EMAIL}'), 'https://www.newsnroses.com/thank-you/?email={email}', 'relative path made absolute');
+    eq(NR_Signup_Settings::clean_redirect('javascript:alert(1)'), '', 'javascript: rejected');
+    eq(NR_Signup_Settings::clean_redirect('//evil.example/x'), '', 'protocol-relative rejected');
+    eq(NR_Signup_Settings::clean_redirect('ftp://x.example/'), '', 'ftp rejected');
+    eq(NR_Signup_Settings::redirect_for('https://www.newsnroses.com/thank-you/?email={email}', 'a+b@example.com'),
+        'https://www.newsnroses.com/thank-you/?email=a%2Bb%40example.com', 'email URL-encoded (a + stays a +)');
+});
+
+test('Redirect URL: saved from settings, used by forms, overridable per form', function () {
+    $r = NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['redirect_url' => 'https://www.newsnroses.com/thank-you/?email={email}']));
+    eq($r->data['errors'], [], 'saved without errors');
+    eq($r->data['state']['settings']['redirect_url'], 'https://www.newsnroses.com/thank-you/?email={email}', 'returned to the screen');
+
+    $html = NR_Signup_Form::render([]);
+    check(strpos($html, 'data-redirect="https://www.newsnroses.com/thank-you/?email={email}"') !== false, 'form uses the setting');
+    check(strpos($html, 'name="nr_redirect"') !== false, 'no-JS form carries it too');
+
+    $html = NR_Signup_Form::render(['redirect' => 'none']);
+    check(strpos($html, 'data-redirect=""') !== false && strpos($html, 'nr_redirect') === false, 'redirect="none" stays on the page');
+
+    $html = NR_Signup_Form::render(['redirect' => '/welcome/']);
+    check(strpos($html, 'data-redirect="https://www.newsnroses.com/welcome/"') !== false, 'per-form override');
+
+    $r = NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['redirect_url' => 'not a url']));
+    eq(count($r->data['errors']), 1, 'invalid URL reported');
+    eq(NR_Signup_Settings::get('redirect_url'), 'https://www.newsnroses.com/thank-you/?email={email}', 'invalid URL not saved');
+
+    NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['redirect_url' => '']));
+    eq(NR_Signup_Settings::get('redirect_url'), '', 'clearing turns redirects off');
 });
 
 /* ====================================================================== */

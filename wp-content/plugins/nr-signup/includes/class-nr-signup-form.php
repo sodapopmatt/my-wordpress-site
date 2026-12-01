@@ -29,7 +29,7 @@ class NR_Signup_Form {
             'layout'        => 'inline',   // inline | stacked
             'theme'         => 'light',    // light | dark
             'accent'        => '',         // e.g. #cc0000
-            'redirect'      => '',         // optional thank-you page URL
+            'redirect'      => '',         // '' = the Settings redirect URL, 'none' = stay on the page, or a URL ({email} allowed)
         ];
     }
 
@@ -128,6 +128,7 @@ class NR_Signup_Form {
             : '';
 
         $site_key = NR_Signup_Turnstile::configured() ? NR_Signup_Settings::get('turnstile_site_key') : '';
+        $redirect = self::redirect_template((string) $a['redirect']);
 
         ob_start();
         echo $style_link; // phpcs:ignore WordPress.Security.EscapeOutput -- built with esc_url above
@@ -135,11 +136,14 @@ class NR_Signup_Form {
 <div class="nr-signup nr-signup--<?php echo esc_attr($layout); ?> nr-signup--<?php echo esc_attr($theme); ?>"<?php echo self::$instance_count === 1 ? ' id="nr-signup"' : ''; ?>
     data-nr-signup data-state="<?php echo $success ? 'success' : 'idle'; ?>"
     data-location="<?php echo esc_attr(NR_Signup_Context::clean_slug((string) $a['location'])); ?>"
-    data-redirect="<?php echo esc_url(wp_validate_redirect((string) $a['redirect'], '')); ?>"
+    data-redirect="<?php echo esc_attr($redirect); ?>"
     <?php echo $style ? 'style="' . esc_attr($style) . '"' : ''; ?>>
     <form class="nr-signup__form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"<?php echo $success ? ' hidden' : ''; ?>>
         <input type="hidden" name="action" value="nr_signup" />
         <input type="hidden" name="location" value="<?php echo esc_attr(NR_Signup_Context::clean_slug((string) $a['location'])); ?>" />
+        <?php if ($redirect !== '') : ?>
+            <input type="hidden" name="nr_redirect" value="<?php echo esc_attr($redirect); ?>" />
+        <?php endif; ?>
         <div class="nr-signup__row">
             <label class="nr-signup__label" for="<?php echo esc_attr($uid); ?>-email"><?php echo esc_html($a['label']); ?></label>
             <input class="nr-signup__input" id="<?php echo esc_attr($uid); ?>-email" type="email" name="email" required
@@ -180,6 +184,15 @@ class NR_Signup_Form {
         return trim((string) ob_get_clean());
     }
 
+    /** This form's redirect: its own `redirect` option, else the Settings one; 'none' turns it off. */
+    public static function redirect_template(string $attr): string {
+        $attr = trim($attr);
+        if (strtolower($attr) === 'none') {
+            return '';
+        }
+        return $attr !== '' ? NR_Signup_Settings::clean_redirect($attr) : NR_Signup_Settings::get('redirect_url');
+    }
+
     /* ------------------------------------------------------------------ */
     /* WPBakery element (Salient's page builder)                           */
     /* ------------------------------------------------------------------ */
@@ -205,7 +218,7 @@ class NR_Signup_Form {
                 ['type' => 'dropdown', 'heading' => 'Layout', 'param_name' => 'layout', 'value' => ['Inline (button beside field)' => 'inline', 'Stacked' => 'stacked']],
                 ['type' => 'dropdown', 'heading' => 'Background', 'param_name' => 'theme', 'value' => ['Light' => 'light', 'Dark' => 'dark']],
                 ['type' => 'colorpicker', 'heading' => 'Button colour', 'param_name' => 'accent'],
-                ['type' => 'textfield', 'heading' => 'Redirect after signup (optional)', 'param_name' => 'redirect'],
+                ['type' => 'textfield', 'heading' => 'Redirect after signup (optional)', 'param_name' => 'redirect', 'description' => 'Leave blank to use the Redirect URL from NR Signup → Settings. Type none to stay on the page. {email} is replaced with the subscriber\'s email.'],
             ],
         ]);
     }

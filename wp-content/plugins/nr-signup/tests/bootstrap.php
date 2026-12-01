@@ -123,7 +123,13 @@ function sanitize_text_field($s) { return trim(preg_replace('/[\r\n\t ]+/', ' ',
 function sanitize_key($s) { return preg_replace('/[^a-z0-9_\-]/', '', strtolower((string) $s)); }
 function sanitize_hex_color($c) { return preg_match('/^#([A-Fa-f0-9]{3}){1,2}$/', (string) $c) ? $c : null; }
 function wp_unslash($v) { return is_string($v) ? stripslashes($v) : $v; }
-function esc_url_raw($u) { return (string) $u; }
+function esc_url_raw($u, $protocols = null) {
+    $u = trim((string) $u);
+    $scheme = strtolower((string) parse_url($u, PHP_URL_SCHEME));
+    $allowed = $protocols ?: ['http', 'https', 'mailto'];
+    if ($scheme !== '' && !in_array($scheme, $allowed, true)) return '';
+    return preg_replace('/[^a-z0-9\-~+_.?#=!&;,\/:%@$|*\'()\[\]]/i', '', $u);
+}
 function esc_url($u) { return htmlspecialchars((string) $u, ENT_QUOTES); }
 function esc_attr($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }

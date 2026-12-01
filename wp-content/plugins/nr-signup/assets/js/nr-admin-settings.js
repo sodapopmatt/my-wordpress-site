@@ -44,11 +44,45 @@
     return el(C.Notice, { status: props.message.status, isDismissible: false }, props.message.text);
   }
 
-  function secretHelp(info, label) {
-    if (!info || !info.set) return 'Not set.';
-    if (info.source === 'constant') return label + ' is set in wp-config.php.';
-    if (info.source === 'legacy') return 'Using the ' + label.toLowerCase() + ' from the old NR Meta plugin. Type a new one to replace it.';
-    return 'Saved. Leave blank to keep it, or type a new one to replace it.';
+  /**
+   * A saved secret shows as a locked field (dots + last 4 characters).
+   * "Change" unlocks it for a new value; "Cancel" keeps the saved one.
+   */
+  function SecretField(props) {
+    var info = props.info || {};
+    var _edit = useState(false), editing = _edit[0], setEditing = _edit[1];
+    var locked = info.set && !editing;
+    var where = info.source === 'constant' ? 'Set in wp-config.php.'
+      : info.source === 'legacy' ? 'Saved in the old NR Meta plugin and used from there.'
+      : 'Saved.';
+
+    if (locked) {
+      return el(C.BaseControl, { label: props.label, help: props.help ? where + ' ' + props.help : where, __nextHasNoMarginBottom: true },
+        el('div', { className: 'nr-secret-locked' },
+          el('span', { className: 'dashicons dashicons-lock', 'aria-hidden': true }),
+          el('span', { className: 'nr-secret-dots', 'aria-label': 'Saved secret' + (info.hint ? ' ending in ' + info.hint : '') },
+            '••••••••' + (info.hint || '')),
+          info.source !== 'constant'
+            ? el(C.Button, { variant: 'secondary', size: 'compact', onClick: function () { setEditing(true); } }, 'Change')
+            : null
+        )
+      );
+    }
+
+    return el('div', { className: 'nr-secret-edit' },
+      el(C.TextControl, {
+        label: props.label,
+        type: 'password',
+        value: props.value,
+        autoComplete: 'new-password',
+        onChange: props.onChange,
+        help: info.set ? 'Type the new value, then Save settings. Cancel keeps the saved one.' : (props.help || 'Not set.'),
+        __nextHasNoMarginBottom: true
+      }),
+      info.set
+        ? el(C.Button, { variant: 'tertiary', size: 'compact', onClick: function () { props.onChange(''); setEditing(false); } }, 'Cancel')
+        : null
+    );
   }
 
   /* ------------------------------------------------------------------ */
@@ -176,10 +210,11 @@
       call('/meta/test', 'POST', {
         meta_pixel_id: f.meta_pixel_id,
         meta_access_token: f.meta_access_token,
-        meta_graph_version: f.meta_graph_version
+        meta_graph_version: f.meta_graph_version,
+        meta_test_event_code: f.meta_test_event_code
       })
         .then(function (r) {
-          setMessage({ status: 'success', text: 'OK: ' + (r.pixel_name ? r.pixel_name + ' (' + r.pixel_id + ')' : 'Pixel ' + r.pixel_id) });
+          setMessage({ status: 'success', text: r.message || ('OK: Pixel ' + r.pixel_id) });
         })
         .catch(function (e) { setMessage({ status: 'error', text: errorText(e) }); })
         .then(function () { setBusy(false); });
@@ -226,14 +261,13 @@
               __nextHasNoMarginBottom: true
             })
           ),
-          el(C.TextControl, {
+          el(SecretField, {
+            key: 'meta-token-' + (state.secrets.meta_access_token.hint || '') + state.secrets.meta_access_token.source,
             label: 'Conversions API access token',
-            type: 'password',
+            info: state.secrets.meta_access_token,
             value: f.meta_access_token,
-            autoComplete: 'new-password',
             onChange: function (v) { props.setField('meta_access_token', v); },
-            help: secretHelp(state.secrets.meta_access_token, 'Access token') + ' Use a System User token.',
-            __nextHasNoMarginBottom: true
+            help: 'Use a System User token.'
           }),
           el(C.TextControl, {
             label: 'Test event code',
@@ -252,7 +286,9 @@
           el(HStack, null,
             el(C.Button, { variant: 'secondary', onClick: test, disabled: busy, isBusy: busy }, 'Test connection')
           ),
-          el('p', { className: 'description' }, 'Test connection only reads your Pixel’s name to check the ID and token. It never sends an event.')
+          el('p', { className: 'description' }, f.meta_test_event_code
+            ? 'Test connection sends one event named “NR Signup connection test” with your test code. It only appears in Events Manager → Test events, never as a conversion.'
+            : 'Tip: enter a Test event code first. Test connection then sends one test event (only visible under Test events), which is the surest check that the token and Pixel ID work.')
         )
       )
     );
@@ -276,16 +312,37 @@
               onChange: function (v) { props.setField('turnstile_site_key', v); },
               __nextHasNoMarginBottom: true
             }),
-            el(C.TextControl, {
+            el(SecretField, {
+              key: 'ts-secret-' + (props.state.secrets.turnstile_secret_key.hint || '') + props.state.secrets.turnstile_secret_key.source,
               label: 'Secret key',
-              type: 'password',
+              info: props.state.secrets.turnstile_secret_key,
               value: f.turnstile_secret_key,
-              autoComplete: 'new-password',
-              onChange: function (v) { props.setField('turnstile_secret_key', v); },
-              help: secretHelp(props.state.secrets.turnstile_secret_key, 'Secret key'),
-              __nextHasNoMarginBottom: true
+              onChange: function (v) { props.setField('turnstile_secret_key', v); }
             })
           )
+        )
+      )
+    );
+  }
+
+  function AfterSignupCard(props) {
+    var url = props.form.redirect_url || '';
+    var example = url ? url.split('{email}').join(encodeURIComponent('reader@example.com')) : '';
+    return el(C.Card, null,
+      el(C.CardHeader, null, el('strong', null, 'After signup')),
+      el(C.CardBody, null,
+        el(VStack, null,
+          el(C.TextControl, {
+            label: 'Redirect URL',
+            type: 'url',
+            value: url,
+            placeholder: 'https://www.newsnroses.com/thank-you/?email={email}',
+            onChange: function (v) { props.setField('redirect_url', v); },
+            help: 'Where to send readers after they subscribe. Leave blank to show the success message in place. '
+              + '{email} is replaced with the address they typed. A single form can override this with redirect="…" or redirect="none".',
+            __nextHasNoMarginBottom: true
+          }),
+          example ? el('p', { className: 'description' }, 'Example: ', el('code', null, example)) : null
         )
       )
     );
@@ -365,6 +422,7 @@
       el(VStack, { spacing: 5 },
         el(BeehiivCard, Object.assign({}, cardProps, { onState: onBeehiivState })),
         el(MetaCard, cardProps),
+        el(AfterSignupCard, cardProps),
         el(BotCard, cardProps),
         el(AlertsCard, cardProps),
         el(Msg, { message: message }),

@@ -30,6 +30,11 @@
 
   var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 
+  // Public API (window.NRSignup). navigate is separate so tests can watch redirects.
+  var api = {
+    navigate: function (url) { window.location.assign(url); }
+  };
+
   /* ------------------------------------------------------------------ */
   /* Helpers                                                             */
   /* ------------------------------------------------------------------ */
@@ -285,7 +290,12 @@
           } catch (e) { /* old browser */ }
           showSuccess();
           var redirect = root.getAttribute('data-redirect');
-          if (redirect) setTimeout(function () { window.location.assign(redirect); }, 700);
+          if (redirect) {
+            // {email} → the address they typed (URL-encoded). The short pause lets
+            // the Pixel event leave the page before we navigate away.
+            var target = redirect.split('{email}').join(encodeURIComponent(email));
+            setTimeout(function () { api.navigate(target); }, 700);
+          }
           return;
         }
         resetTurnstile(state);
@@ -306,7 +316,11 @@
     for (var i = 0; i < roots.length; i++) init(roots[i]);
   }
 
-  window.NRSignup = { init: init, initAll: initAll, _suggestion: suggestion, _isValidEmail: isValidEmail };
+  api.init = init;
+  api.initAll = initAll;
+  api._suggestion = suggestion;
+  api._isValidEmail = isValidEmail;
+  window.NRSignup = api;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);

@@ -48,8 +48,15 @@ class NR_Signup_Admin_Api {
     public static function state(): array {
         $s = NR_Signup_Settings::saved();
 
+        // Never the secret itself: whether it's set, where it comes from, and its
+        // last 4 characters so you can recognise which key is saved.
         $secret = function (string $key) {
-            return ['set' => NR_Signup_Settings::get($key) !== '', 'source' => NR_Signup_Settings::source($key)];
+            $value = NR_Signup_Settings::get($key);
+            return [
+                'set'    => $value !== '',
+                'source' => NR_Signup_Settings::source($key),
+                'hint'   => strlen($value) >= 12 ? substr($value, -4) : '',
+            ];
         };
 
         return [
@@ -68,6 +75,7 @@ class NR_Signup_Admin_Api {
                 'meta_ldu'             => $s['meta_ldu'] === '1',
                 'turnstile_site_key'   => (string) $s['turnstile_site_key'],
                 'alert_email'          => (string) $s['alert_email'],
+                'redirect_url'         => (string) $s['redirect_url'],
             ],
             // What's actually in effect, including values inherited from the old plugins.
             'effective' => [
@@ -146,12 +154,19 @@ class NR_Signup_Admin_Api {
         $pixel   = trim((string) ($p['meta_pixel_id'] ?? '')) ?: NR_Signup_Settings::get('meta_pixel_id');
         $token   = trim((string) ($p['meta_access_token'] ?? '')) ?: NR_Signup_Settings::get('meta_access_token');
         $version = trim((string) ($p['meta_graph_version'] ?? '')) ?: NR_Signup_Settings::get('meta_graph_version');
+        // The test code typed in the form (even if not saved yet).
+        $test    = array_key_exists('meta_test_event_code', $p) ? trim((string) $p['meta_test_event_code']) : NR_Signup_Settings::get('meta_test_event_code');
 
-        $check = NR_Signup_Meta::check($pixel, $token, $version);
+        $check = NR_Signup_Meta::check($pixel, $token, $version, $test);
         if (!$check['ok']) {
             return self::error($check['error']);
         }
-        return self::respond(['ok' => true, 'pixel_name' => $check['name'], 'pixel_id' => $pixel]);
+
+        $message = $check['mode'] === 'test_event'
+            ? 'Meta accepted a test event for Pixel ' . $pixel . '. You\'ll see "' . NR_Signup_Meta::TEST_EVENT_NAME . '" in Events Manager → Test events (code ' . $test . ').'
+            : 'Connected to ' . ($check['name'] !== '' ? $check['name'] . ' (' . $pixel . ')' : 'Pixel ' . $pixel) . '.';
+
+        return self::respond(['ok' => true, 'message' => $message, 'pixel_name' => $check['name'], 'pixel_id' => $pixel, 'mode' => $check['mode']]);
     }
 
     /* ------------------------------------------------------------------ */

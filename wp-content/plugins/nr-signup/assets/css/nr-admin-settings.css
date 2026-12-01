@@ -36,6 +36,36 @@
   border-top: 1px solid #e0e0e0;
 }
 
+/* A saved secret: looks like a field, but locked. */
+.nr-signup-admin .nr-secret-locked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 6px 0 10px;
+  background: #f6f7f7;
+  border: 1px solid #dcdcde;
+  border-radius: 2px;
+}
+
+.nr-signup-admin .nr-secret-locked .dashicons {
+  color: #50575e;
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.nr-signup-admin .nr-secret-dots {
+  flex: 1;
+  font-family: Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+  color: #1e1e1e;
+}
+
+.nr-signup-admin .nr-secret-edit > .components-button {
+  margin-top: 4px;
+}
+
 .nr-signup-admin .nr-unsaved {
   color: #996800;
   font-size: 13px;

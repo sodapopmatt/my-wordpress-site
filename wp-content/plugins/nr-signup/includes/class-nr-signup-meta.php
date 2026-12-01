@@ -99,19 +99,30 @@ class NR_Signup_Meta {
         return time() - self::event_time($row) > self::MAX_EVENT_AGE - 3600;
     }
 
+    const TEST_EVENT_NAME = 'NR Signup connection test';
+
     /**
-     * Check a Pixel ID + access token by reading the Pixel's name. Read-only:
-     * nothing is sent to Events Manager.
+     * Check a Pixel ID + access token.
      *
-     * @return array{ok:bool, name:string, error:string}
+     * Conversions API tokens made in Events Manager may only SEND events, not
+     * read the Pixel, so the reliable check is Meta's own: send one event with
+     * a Test Event Code (it only appears under Events Manager → Test events).
+     * Without a test code we fall back to reading the Pixel's name.
+     *
+     * @return array{ok:bool, name:string, error:string, mode:string}
      */
-    public static function check(string $pixel_id, string $access_token, string $graph_version): array {
+    public static function check(string $pixel_id, string $access_token, string $graph_version, string $test_code = ''): array {
         $pixel_id      = trim($pixel_id);
         $access_token  = trim($access_token);
+        $test_code     = trim($test_code);
         $graph_version = trim($graph_version) ?: NR_Signup_Settings::DEFAULT_GRAPH_VERSION;
 
         if ($pixel_id === '' || $access_token === '') {
-            return ['ok' => false, 'name' => '', 'error' => 'Enter both the Pixel ID and the access token.'];
+            return ['ok' => false, 'name' => '', 'error' => 'Enter both the Pixel ID and the access token.', 'mode' => ''];
+        }
+
+        if ($test_code !== '') {
+            return self::check_with_test_event($pixel_id, $access_token, $graph_version, $test_code);
         }
 
         $url = sprintf(
@@ -123,19 +134,73 @@ class NR_Signup_Meta {
         $response = wp_remote_get($url, ['timeout' => 10]);
 
         if (is_wp_error($response)) {
-            return ['ok' => false, 'name' => '', 'error' => "Couldn't reach Meta: " . $response->get_error_message()];
+            return ['ok' => false, 'name' => '', 'error' => "Couldn't reach Meta: " . $response->get_error_message(), 'mode' => 'read'];
         }
 
         $code = (int) wp_remote_retrieve_response_code($response);
         $body = json_decode((string) wp_remote_retrieve_body($response), true);
 
         if ($code >= 200 && $code < 300 && isset($body['id'])) {
-            return ['ok' => true, 'name' => (string) ($body['name'] ?? ''), 'error' => ''];
+            return ['ok' => true, 'name' => (string) ($body['name'] ?? ''), 'error' => '', 'mode' => 'read'];
         }
 
         $message = isset($body['error']['message']) ? (string) $body['error']['message'] : 'HTTP ' . $code;
         $message = str_replace($access_token, '[token]', $message);
-        return ['ok' => false, 'name' => '', 'error' => 'Meta said: ' . $message];
+
+        if (stripos($message, 'permission') !== false) {
+            return [
+                'ok'    => false,
+                'name'  => '',
+                'error' => "This token can't read your Pixel's details, which is normal for a Conversions API token and doesn't mean it's broken. "
+                    . 'To check it properly, enter a Test event code (Events Manager → Test events) and press Test connection again: '
+                    . 'it sends one test event that only appears under Test events.',
+                'mode'  => 'read',
+            ];
+        }
+
+        return ['ok' => false, 'name' => '', 'error' => 'Meta said: ' . $message, 'mode' => 'read'];
+    }
+
+    /** Send one labelled event with a Test Event Code; Meta only shows it under Test events. */
+    private static function check_with_test_event(string $pixel_id, string $access_token, string $graph_version, string $test_code): array {
+        $payload = [
+            'data' => [[
+                'event_name'       => self::TEST_EVENT_NAME,
+                'event_time'       => time(),
+                'event_id'         => 'nr-test-' . wp_generate_uuid4(),
+                'action_source'    => 'website',
+                'event_source_url' => home_url('/'),
+                'user_data'        => [
+                    'external_id'       => [hash('sha256', 'nr-signup-connection-test')],
+                    'client_user_agent' => 'NR Signup connection test',
+                ],
+            ]],
+            'test_event_code' => $test_code,
+            'access_token'    => $access_token,
+        ];
+
+        $response = wp_remote_post(
+            sprintf('https://graph.facebook.com/%s/%s/events', rawurlencode($graph_version), rawurlencode($pixel_id)),
+            ['timeout' => 10, 'headers' => ['Content-Type' => 'application/json'], 'body' => wp_json_encode($payload)]
+        );
+
+        if (is_wp_error($response)) {
+            return ['ok' => false, 'name' => '', 'error' => "Couldn't reach Meta: " . $response->get_error_message(), 'mode' => 'test_event'];
+        }
+
+        $code = (int) wp_remote_retrieve_response_code($response);
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+
+        if ($code >= 200 && $code < 300 && (int) ($body['events_received'] ?? 0) >= 1) {
+            return ['ok' => true, 'name' => '', 'error' => '', 'mode' => 'test_event'];
+        }
+
+        $message = isset($body['error']['message']) ? (string) $body['error']['message'] : 'HTTP ' . $code;
+        if (!empty($body['error']['error_user_msg'])) {
+            $message .= ' ' . $body['error']['error_user_msg'];
+        }
+        $message = str_replace($access_token, '[token]', $message);
+        return ['ok' => false, 'name' => '', 'error' => 'Meta said: ' . $message, 'mode' => 'test_event'];
     }
 
     /**

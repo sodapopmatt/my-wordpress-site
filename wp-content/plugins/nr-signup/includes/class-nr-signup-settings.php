@@ -38,6 +38,7 @@ class NR_Signup_Settings {
         'turnstile_site_key'   => 'text',
         'turnstile_secret_key' => 'secret',
         'alert_email'          => 'text',
+        'redirect_url'         => 'url',
     ];
 
     const CONSTANTS = [
@@ -70,7 +71,35 @@ class NR_Signup_Settings {
             'turnstile_site_key'       => '',
             'turnstile_secret_key'     => '',
             'alert_email'              => '',
+            'redirect_url'             => '',
         ];
+    }
+
+    /**
+     * A redirect URL safe to store and print, keeping the {email} placeholder.
+     * Relative paths ("/thank-you/") become full URLs on this site.
+     * Returns '' if it isn't an http(s) address.
+     */
+    public static function clean_redirect(string $url): string {
+        $url = trim($url);
+        if ($url === '' || strlen($url) > 1000) {
+            return '';
+        }
+        if ($url[0] === '/' && (strlen($url) === 1 || $url[1] !== '/')) {
+            $url = home_url($url);
+        }
+        $token = 'NRSIGNUPEMAILTOKEN';
+        $clean  = esc_url_raw(str_ireplace('{email}', $token, $url), ['http', 'https']);
+        $scheme = strtolower((string) wp_parse_url($clean, PHP_URL_SCHEME));
+        if ($clean === '' || !in_array($scheme, ['http', 'https'], true) || !wp_parse_url($clean, PHP_URL_HOST)) {
+            return '';
+        }
+        return str_replace($token, '{email}', $clean);
+    }
+
+    /** Fill in {email} (URL-encoded). */
+    public static function redirect_for(string $template, string $email): string {
+        return str_replace('{email}', rawurlencode($email), $template);
     }
 
     public static function saved(): array {
@@ -159,6 +188,16 @@ class NR_Signup_Settings {
                 continue;
             }
             if (!array_key_exists($key, $input)) {
+                continue;
+            }
+            if ($type === 'url') {
+                $raw   = trim((string) $input[$key]);
+                $clean = self::clean_redirect($raw);
+                if ($raw !== '' && $clean === '') {
+                    $errors[] = 'Redirect URL must be a web address like https://www.newsnroses.com/thank-you/, so it was not saved.';
+                    continue;
+                }
+                $changes[$key] = $clean;
                 continue;
             }
             $changes[$key] = $type === 'bool'

@@ -70,6 +70,20 @@ class NR_Signup_Rest {
 
         $result = NR_Signup_Processor::submit($params, $_SERVER, $_COOKIE, NR_Signup_Attribution::visitor_from($cookies));
 
+        // Success + a redirect on the form: go there, like the JavaScript path does.
+        // Only to this site (wp_validate_redirect), so the form can't be used as an open redirect.
+        $template = isset($_POST['nr_redirect']) ? NR_Signup_Settings::clean_redirect((string) wp_unslash($_POST['nr_redirect'])) : '';
+        if ($result['body']['ok'] && $template !== '') {
+            $target = wp_validate_redirect(
+                NR_Signup_Settings::redirect_for($template, NR_Signup_Context::normalize_email($params['email'])),
+                ''
+            );
+            if ($target !== '') {
+                wp_safe_redirect($target);
+                exit;
+            }
+        }
+
         $back = wp_validate_redirect(wp_get_referer() ?: '', home_url('/'));
         $back = remove_query_arg('nr_signup', $back);
         $back = add_query_arg('nr_signup', $result['body']['ok'] ? 'ok' : $result['body']['code'], $back);
