@@ -100,7 +100,7 @@
 
   /**
    * One automatic retry for network failures, timeouts and 5xx. Safe because
-   * the server treats the same email within 10 minutes as the same signup.
+   * the server treats the same email within 60 seconds as the same signup.
    */
   function submitWithRetry(url, body) {
     return postJSON(url, body).then(function (r) {

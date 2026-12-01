@@ -197,6 +197,24 @@ test('Double submit within 10 minutes counts once', function () {
     eq(count(t_calls('graph.facebook.com')), 1, 'one CAPI call');
 });
 
+test('Deleted in Beehiiv, resubscribed 2 minutes later: goes to Beehiiv again', function () {
+    configure();
+    beehiiv_lookup(404); // first time: new; after the delete in Beehiiv: not found again
+    beehiiv_create(created_now());
+    meta_ok();
+
+    NR_Signup_Processor::submit(params(), server(), []);
+    $store = NR_Signup_Store::instance();
+    $first = (int) $store->last()['id'];
+    $store->rows[$first]['created_at'] = gmdate('Y-m-d H:i:s', time() - 120);
+
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq(empty($r['body']['duplicate']), true, 'not treated as a duplicate');
+    eq(count($store->rows), 2, 'second signup saved');
+    eq(count(array_filter(t_calls('api.beehiiv.com'), function ($c) { return $c['method'] === 'POST'; })), 2, 'sent to Beehiiv both times');
+    eq($store->last()['status'], 'new', 'counted as new again (Beehiiv no longer had it)');
+});
+
 test('Honeypot filled: looks successful, does nothing', function () {
     configure();
     $r = NR_Signup_Processor::submit(params(['nr_website' => 'http://spam.example']), server(), []);

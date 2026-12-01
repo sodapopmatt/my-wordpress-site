@@ -18,7 +18,7 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
    (1 min, 5 min, 15 min, 1 h, 4 h, 12 h) through Action Scheduler (or WP-Cron if WooCommerce is off).
    If it still fails, an alert email is sent.
 
-The same email submitted twice within 10 minutes counts once.
+The same email submitted twice within 60 seconds (double-click, automatic retry) counts once. After that every submission goes to Beehiiv, which decides whether it is new.
 
 ## Setup
 

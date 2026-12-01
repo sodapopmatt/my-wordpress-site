@@ -19,7 +19,10 @@ if (!defined('ABSPATH')) {
  */
 class NR_Signup_Processor {
 
-    const DUPLICATE_WINDOW = 600;      // same email within 10 min = same signup
+    // Same email within 60s = a double-click or the browser's automatic retry, so it
+    // counts once. Kept short on purpose: Beehiiv (not this table) decides whether
+    // someone is already subscribed, so a later resubmit must reach Beehiiv.
+    const DUPLICATE_WINDOW = 60;
     const RATE_LIMIT       = 8;        // submissions per IP...
     const RATE_WINDOW      = 600;      // ...per 10 minutes
     const STUCK_AFTER      = 600;      // 'processing' this long = the request died
