@@ -130,11 +130,12 @@
   background: var(--nr-accent);
   border: 0;
   border-radius: var(--nr-radius);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  box-shadow: none;
+  transform: none;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  transition: filter 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
+  transition: background-color 0.25s ease;
 }
 
 .nr-signup--stacked.nr-signup input.nr-signup__input,
@@ -143,12 +144,24 @@
   width: 100%;
 }
 
-.nr-signup.nr-signup button.nr-signup__button:hover {
-  filter: brightness(0.92);
+/*
+ * Hover: a soft fade to a slightly darker shade. No movement: the Salient
+ * theme lifts buttons on hover, so transform/shadow/animation are reset here.
+ */
+.nr-signup.nr-signup button.nr-signup__button:hover,
+.nr-signup.nr-signup button.nr-signup__button:focus,
+.nr-signup.nr-signup button.nr-signup__button:active {
+  color: var(--nr-accent-ink);
+  transform: none;
+  box-shadow: none;
+  animation: none;
+  top: auto;
+  margin: 0;
 }
 
-.nr-signup.nr-signup button.nr-signup__button:active {
-  transform: translateY(1px);
+.nr-signup.nr-signup button.nr-signup__button:hover {
+  background: #a30000;
+  background: color-mix(in srgb, var(--nr-accent) 82%, #000);
 }
 
 .nr-signup.nr-signup button.nr-signup__button:focus-visible {
