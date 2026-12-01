@@ -187,6 +187,47 @@ class NR_Signup_Beehiiv {
         return $body;
     }
 
+    /**
+     * Check a key + publication ID by fetching the publication (read-only).
+     *
+     * @return array{ok:bool, name:string, error:string}
+     */
+    public static function check(string $api_key, string $publication_id): array {
+        $api_key        = trim($api_key);
+        $publication_id = trim($publication_id);
+
+        if ($api_key === '' || $publication_id === '') {
+            return ['ok' => false, 'name' => '', 'error' => 'Enter both the API key and the Publication ID.'];
+        }
+
+        $response = wp_remote_get(self::API . rawurlencode($publication_id), [
+            'timeout' => 10,
+            'headers' => ['Authorization' => 'Bearer ' . $api_key],
+        ]);
+
+        if (is_wp_error($response)) {
+            return ['ok' => false, 'name' => '', 'error' => "Couldn't reach Beehiiv: " . $response->get_error_message()];
+        }
+
+        $code = (int) wp_remote_retrieve_response_code($response);
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+
+        if ($code >= 200 && $code < 300) {
+            $name = isset($body['data']['name']) ? (string) $body['data']['name'] : (isset($body['name']) ? (string) $body['name'] : '');
+            return ['ok' => true, 'name' => $name, 'error' => ''];
+        }
+        if ($code === 401 || $code === 403) {
+            return ['ok' => false, 'name' => '', 'error' => 'Beehiiv rejected the API key.'];
+        }
+        if ($code === 404) {
+            return ['ok' => false, 'name' => '', 'error' => 'Beehiiv could not find that publication. Check the Publication ID (it starts with pub_).'];
+        }
+        if ($code === 429) {
+            return ['ok' => false, 'name' => '', 'error' => 'Beehiiv is rate-limiting requests. Try again in a minute.'];
+        }
+        return ['ok' => false, 'name' => '', 'error' => 'Beehiiv returned an error (HTTP ' . $code . '). Try again shortly.'];
+    }
+
     private static function url(string $path): string {
         return self::API . rawurlencode(NR_Signup_Settings::get('beehiiv_publication_id')) . '/' . $path;
     }

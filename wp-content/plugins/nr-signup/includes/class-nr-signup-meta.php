@@ -100,6 +100,45 @@ class NR_Signup_Meta {
     }
 
     /**
+     * Check a Pixel ID + access token by reading the Pixel's name. Read-only:
+     * nothing is sent to Events Manager.
+     *
+     * @return array{ok:bool, name:string, error:string}
+     */
+    public static function check(string $pixel_id, string $access_token, string $graph_version): array {
+        $pixel_id      = trim($pixel_id);
+        $access_token  = trim($access_token);
+        $graph_version = trim($graph_version) ?: NR_Signup_Settings::DEFAULT_GRAPH_VERSION;
+
+        if ($pixel_id === '' || $access_token === '') {
+            return ['ok' => false, 'name' => '', 'error' => 'Enter both the Pixel ID and the access token.'];
+        }
+
+        $url = sprintf(
+            'https://graph.facebook.com/%s/%s?fields=id,name&access_token=%s',
+            rawurlencode($graph_version),
+            rawurlencode($pixel_id),
+            rawurlencode($access_token)
+        );
+        $response = wp_remote_get($url, ['timeout' => 10]);
+
+        if (is_wp_error($response)) {
+            return ['ok' => false, 'name' => '', 'error' => "Couldn't reach Meta: " . $response->get_error_message()];
+        }
+
+        $code = (int) wp_remote_retrieve_response_code($response);
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+
+        if ($code >= 200 && $code < 300 && isset($body['id'])) {
+            return ['ok' => true, 'name' => (string) ($body['name'] ?? ''), 'error' => ''];
+        }
+
+        $message = isset($body['error']['message']) ? (string) $body['error']['message'] : 'HTTP ' . $code;
+        $message = str_replace($access_token, '[token]', $message);
+        return ['ok' => false, 'name' => '', 'error' => 'Meta said: ' . $message];
+    }
+
+    /**
      * @return array{ok:bool, retryable:bool, http:int, error:string}
      */
     public static function send(array $row): array {

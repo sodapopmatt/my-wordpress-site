@@ -534,6 +534,93 @@ test('Stylesheet: printed with the form only when the page head is already out',
     check(strpos($second, 'nr-signup-css') === false, 'second form on the page: not printed twice');
 });
 
+test('Settings screen: Beehiiv save & connect only saves keys Beehiiv accepts', function () {
+    t_http('GET', 'api.beehiiv.com/v2/publications/pub_bad', t_resp(401, ['errors' => []]));
+    t_http('GET', 'api.beehiiv.com/v2/publications/pub_good', t_resp(200, ['data' => ['id' => 'pub_good', 'name' => "News N' Roses"]]));
+
+    $bad = NR_Signup_Admin_Api::beehiiv_connect(new WP_REST_Request(['api_key' => 'k1', 'publication_id' => 'pub_bad']));
+    check($bad instanceof WP_Error, 'rejected key → error');
+    eq($bad->get_error_message(), 'Beehiiv rejected the API key.', 'clear message');
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), '', 'nothing saved');
+
+    $ok = NR_Signup_Admin_Api::beehiiv_connect(new WP_REST_Request(['api_key' => ' k2 ', 'publication_id' => 'pub_good']));
+    eq($ok->data['publication_name'], "News N' Roses", 'publication name returned');
+    eq($ok->data['state']['beehiiv']['connected'], true, 'connected');
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), 'k2', 'key saved (trimmed)');
+    eq(NR_Signup_Settings::source('beehiiv_api_key'), 'own', 'own setting');
+    check(strpos(json_encode($ok->data), 'k2') === false, 'API key never sent back to the browser');
+});
+
+test('Settings screen: Beehiiv test connection uses saved keys', function () {
+    configure();
+    t_http('GET', 'api.beehiiv.com/v2/publications/pub_test', t_resp(200, ['data' => ['name' => 'NNR']]));
+    $r = NR_Signup_Admin_Api::beehiiv_test();
+    eq($r->data['ok'], true, 'OK');
+    eq($r->data['publication_name'], 'NNR', 'name');
+    $call = t_calls('pub_test')[0];
+    eq($call['args']['headers']['Authorization'], 'Bearer bh_key', 'saved key used');
+
+    t_reset();
+    configure();
+    t_http('GET', 'api.beehiiv.com/v2/publications/pub_test', t_resp(404, []));
+    $r = NR_Signup_Admin_Api::beehiiv_test();
+    check($r instanceof WP_Error && strpos($r->get_error_message(), 'Publication ID') !== false, '404 → check the Publication ID');
+});
+
+test('Settings screen: Disconnect also stops using the old plugin key', function () {
+    $GLOBALS['T']['options']['nr_beehiiv_api_key'] = 'old_key';
+    $GLOBALS['T']['options']['nr_beehiiv_publication_id'] = 'pub_old';
+    eq(NR_Signup_Admin_Api::state()['beehiiv']['source'], 'legacy', 'starts on the old plugin key');
+    eq(NR_Signup_Beehiiv::configured(), true, 'connected via old plugin');
+
+    $r = NR_Signup_Admin_Api::beehiiv_disconnect();
+    eq($r->data['state']['beehiiv']['connected'], false, 'disconnected');
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), '', 'old key no longer used');
+
+    t_http('GET', 'api.beehiiv.com/v2/publications/pub_new', t_resp(200, ['data' => ['name' => 'NNR']]));
+    NR_Signup_Admin_Api::beehiiv_connect(new WP_REST_Request(['api_key' => 'new_key', 'publication_id' => 'pub_new']));
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), 'new_key', 'reconnect works');
+});
+
+test('Settings screen: save keeps secrets unless replaced, validates fields', function () {
+    t_settings(['meta_access_token' => 'tok_saved', 'turnstile_secret_key' => 'ts_saved', 'beehiiv_api_key' => 'bh', 'beehiiv_publication_id' => 'pub_x']);
+    $r = NR_Signup_Admin_Api::save_settings(new WP_REST_Request([
+        'meta_enabled' => true, 'meta_pixel_id' => '960459449899072', 'meta_access_token' => '',
+        'meta_graph_version' => 'v99', 'meta_test_event_code' => 'TEST1', 'meta_ldu' => false,
+        'turnstile_site_key' => 'site', 'turnstile_secret_key' => 'ts_new', 'alert_email' => 'not-an-email',
+        'beehiiv_send_welcome' => false,
+    ]));
+    eq(NR_Signup_Settings::get('meta_access_token'), 'tok_saved', 'blank token keeps the saved one');
+    eq(NR_Signup_Settings::get('turnstile_secret_key'), 'ts_new', 'typed secret replaces');
+    eq(NR_Signup_Settings::get('meta_pixel_id'), '960459449899072', 'pixel saved');
+    eq(NR_Signup_Settings::get('meta_test_event_code'), 'TEST1', 'test code saved');
+    eq(NR_Signup_Settings::enabled('beehiiv_send_welcome'), false, 'welcome email toggle saved');
+    eq(NR_Signup_Settings::get('beehiiv_api_key'), 'bh', 'Beehiiv connection untouched by Save settings');
+    eq(count($r->data['errors']), 2, 'bad graph version + bad email reported');
+    eq(NR_Signup_Settings::get('meta_graph_version'), NR_Signup_Settings::DEFAULT_GRAPH_VERSION, 'bad graph version not saved');
+    $json = json_encode($r->data);
+    check(strpos($json, 'tok_saved') === false && strpos($json, 'ts_new') === false, 'secrets never sent back');
+
+    NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['meta_access_token__clear' => true]));
+    eq(NR_Signup_Settings::get('meta_access_token'), '', 'clear removes the token');
+});
+
+test('Settings screen: Meta test connection reads the Pixel, sends no event', function () {
+    configure();
+    t_http('GET', 'graph.facebook.com', t_resp(200, ['id' => PIXEL, 'name' => 'NNR Pixel']));
+    $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request([]));
+    eq($r->data['pixel_name'], 'NNR Pixel', 'pixel name');
+    eq(count(t_calls('/events')), 0, 'no event sent');
+    eq(t_calls('graph.facebook.com')[0]['method'], 'GET', 'read-only GET');
+
+    t_reset();
+    configure();
+    t_http('GET', 'graph.facebook.com', t_resp(400, ['error' => ['message' => 'Invalid OAuth access token - Cannot parse access token']]));
+    $r = NR_Signup_Admin_Api::meta_test(new WP_REST_Request(['meta_access_token' => 'typed_token']));
+    check($r instanceof WP_Error && strpos($r->get_error_message(), 'Invalid OAuth') !== false, "Meta's error shown");
+    check(strpos(t_calls('graph.facebook.com')[0]['url'], 'typed_token') !== false, 'typed (unsaved) token is what gets tested');
+});
+
 /* ====================================================================== */
 
 $r = $GLOBALS['RESULTS'];

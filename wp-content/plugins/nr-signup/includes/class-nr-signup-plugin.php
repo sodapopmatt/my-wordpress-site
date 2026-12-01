@@ -18,6 +18,7 @@ class NR_Signup_Plugin {
         add_action('plugins_loaded', ['NR_Signup_Store', 'maybe_upgrade']);
 
         add_action('rest_api_init', ['NR_Signup_Rest', 'register_routes']);
+        add_action('rest_api_init', ['NR_Signup_Admin_Api', 'register_routes']);
 
         // No-JavaScript fallback: the form posts here if our script never loads.
         add_action('admin_post_nopriv_nr_signup', ['NR_Signup_Rest', 'handle_form_post']);
@@ -32,7 +33,6 @@ class NR_Signup_Plugin {
         add_action('init', [__CLASS__, 'schedule_maintenance']);
 
         if (is_admin()) {
-            NR_Signup_Settings::init();
             NR_Signup_Admin::init();
         }
     }

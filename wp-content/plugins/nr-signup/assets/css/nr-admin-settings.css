@@ -1,0 +1,58 @@
+/* NR Signup settings screen: same feel as Beehiiv Sync's admin. */
+
+.nr-signup-admin {
+  max-width: 960px;
+}
+
+.nr-signup-admin h1 {
+  margin-bottom: 1rem;
+}
+
+.nr-signup-admin .components-card {
+  max-width: 100%;
+}
+
+.nr-signup-admin .nr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 782px) {
+  .nr-signup-admin .nr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nr-signup-admin .nr-connected {
+  margin: 0;
+}
+
+.nr-signup-admin .nr-divider {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid #e0e0e0;
+}
+
+.nr-signup-admin .nr-unsaved {
+  color: #996800;
+  font-size: 13px;
+}
+
+.nr-signup-admin .description {
+  margin: 0;
+  color: #646970;
+}
+
+/* Fallbacks if WordPress's experimental stack components are ever removed. */
+.nr-signup-admin .nr-vstack > * + * {
+  margin-top: 16px;
+}
+
+.nr-signup-admin .nr-hstack {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

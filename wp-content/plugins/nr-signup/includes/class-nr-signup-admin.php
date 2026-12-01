@@ -11,15 +11,31 @@ class NR_Signup_Admin {
 
     const PAGE = 'nr-signup';
 
+    private static $settings_hook = '';
+
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
+        add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue']);
         add_action('admin_post_nr_signup_retry', [__CLASS__, 'handle_retry']);
     }
 
     public static function menu() {
         add_menu_page('NR Signup', 'NR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
         add_submenu_page(self::PAGE, 'Signups', 'Signups', 'manage_options', self::PAGE, [__CLASS__, 'render']);
-        add_submenu_page(self::PAGE, 'NR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
+        self::$settings_hook = (string) add_submenu_page(self::PAGE, 'NR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
+    }
+
+    /** The settings screen uses WordPress's own components (same look as Beehiiv Sync), no build step. */
+    public static function enqueue($hook_suffix) {
+        if ($hook_suffix !== self::$settings_hook) {
+            return;
+        }
+        wp_enqueue_style('nr-signup-admin', NR_SIGNUP_URL . 'assets/css/nr-admin-settings.css', ['wp-components'], NR_SIGNUP_VERSION);
+        wp_enqueue_script('nr-signup-admin', NR_SIGNUP_URL . 'assets/js/nr-admin-settings.js', ['wp-element', 'wp-components', 'wp-api-fetch'], NR_SIGNUP_VERSION, true);
+        wp_add_inline_script('nr-signup-admin', 'window.nrSignupAdmin = ' . wp_json_encode([
+            'path'       => '/' . NR_Signup_Rest::NS . NR_Signup_Admin_Api::BASE,
+            'signupsUrl' => admin_url('admin.php?page=' . self::PAGE),
+        ]) . ';', 'before');
     }
 
     /** "Retry now" button on a failed or retrying row. */

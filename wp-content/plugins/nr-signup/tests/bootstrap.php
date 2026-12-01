@@ -59,9 +59,26 @@ function t_settings(array $values) {
 
 class WP_Error {
     private $m;
-    public function __construct($code = '', $message = '') { $this->m = $message; }
+    public $data;
+    public function __construct($code = '', $message = '', $data = null) { $this->m = $message; $this->data = $data; }
     public function get_error_message() { return $this->m; }
 }
+
+class WP_REST_Request {
+    private $p;
+    public function __construct(array $params = []) { $this->p = $params; }
+    public function get_param($k) { return $this->p[$k] ?? null; }
+    public function get_json_params() { return $this->p; }
+    public function get_body_params() { return $this->p; }
+}
+
+class WP_REST_Response {
+    public $data; public $status; public $headers = [];
+    public function __construct($data = null, $status = 200) { $this->data = $data; $this->status = $status; }
+    public function header($k, $v) { $this->headers[$k] = $v; }
+}
+
+function current_user_can($cap) { return true; }
 
 function add_action(...$a) {}
 function add_filter(...$a) {}
@@ -137,7 +154,7 @@ function wp_localize_script(...$a) {}
 $dir = dirname(__DIR__) . '/includes/';
 foreach ([
     'settings', 'store', 'context', 'attribution', 'turnstile', 'beehiiv', 'meta',
-    'queue', 'processor', 'rest', 'form', 'plugin',
+    'queue', 'processor', 'rest', 'form', 'admin-api', 'plugin',
 ] as $f) {
     require_once $dir . "class-nr-signup-{$f}.php";
 }
