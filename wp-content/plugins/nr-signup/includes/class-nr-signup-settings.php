@@ -39,6 +39,18 @@ class NR_Signup_Settings {
         'turnstile_secret_key' => 'secret',
         'alert_email'          => 'text',
         'redirect_url'         => 'url',
+        'form_placeholder'     => 'text',
+        'form_button'          => 'text',
+        'form_accent'          => 'color',
+        'form_button_ink'      => 'color',
+    ];
+
+    /** What the form looks like when nothing is customised. */
+    const FORM_DEFAULTS = [
+        'form_placeholder' => 'Enter your email',
+        'form_button'      => 'Subscribe',
+        'form_accent'      => '#cc0000',
+        'form_button_ink'  => '#ffffff',
     ];
 
     const CONSTANTS = [
@@ -72,7 +84,17 @@ class NR_Signup_Settings {
             'turnstile_secret_key'     => '',
             'alert_email'              => '',
             'redirect_url'             => '',
+            'form_placeholder'         => '',
+            'form_button'              => '',
+            'form_accent'              => '',
+            'form_button_ink'          => '',
         ];
+    }
+
+    /** A form appearance setting, falling back to the built-in default. */
+    public static function form(string $key): string {
+        $value = self::get($key);
+        return $value !== '' ? $value : (self::FORM_DEFAULTS[$key] ?? '');
     }
 
     /**
@@ -188,6 +210,16 @@ class NR_Signup_Settings {
                 continue;
             }
             if (!array_key_exists($key, $input)) {
+                continue;
+            }
+            if ($type === 'color') {
+                $raw   = trim((string) $input[$key]);
+                $clean = $raw === '' ? '' : (string) sanitize_hex_color($raw);
+                if ($raw !== '' && $clean === '') {
+                    $errors[] = 'Colours must look like #cc0000, so ' . $raw . ' was not saved.';
+                    continue;
+                }
+                $changes[$key] = strtolower($clean);
                 continue;
             }
             if ($type === 'url') {

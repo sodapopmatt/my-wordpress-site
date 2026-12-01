@@ -19,8 +19,10 @@ class NR_Signup_Form {
 
     public static function defaults(): array {
         return [
-            'button'        => 'Subscribe',
-            'placeholder'   => 'Enter your email',
+            // Site-wide wording and colours come from NR Signup → Settings → Form;
+            // a single form can still override them with these shortcode options.
+            'button'        => NR_Signup_Settings::form('form_button'),
+            'placeholder'   => NR_Signup_Settings::form('form_placeholder'),
             'label'         => 'Email address',
             'fineprint'     => '',
             'success_title' => "You're in!",
@@ -117,8 +119,9 @@ class NR_Signup_Form {
 
         $layout = $a['layout'] === 'stacked' ? 'stacked' : 'inline';
         $theme  = $a['theme'] === 'dark' ? 'dark' : 'light';
-        $accent = sanitize_hex_color((string) $a['accent']);
-        $style  = $accent ? '--nr-accent:' . $accent . ';' : '';
+        $accent = sanitize_hex_color((string) $a['accent']) ?: sanitize_hex_color(NR_Signup_Settings::get('form_accent'));
+        $ink    = sanitize_hex_color(NR_Signup_Settings::get('form_button_ink'));
+        $style  = ($accent ? '--nr-accent:' . $accent . ';' : '') . ($ink ? '--nr-accent-ink:' . $ink . ';' : '');
 
         // Result of a no-JavaScript submission (?nr_signup=ok|<error code>).
         $result  = isset($_GET['nr_signup']) ? sanitize_key(wp_unslash($_GET['nr_signup'])) : '';

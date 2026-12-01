@@ -1,7 +1,272 @@
 /* NR Signup settings screen: same feel as Beehiiv Sync's admin. */
 
 .nr-signup-admin {
-  max-width: 960px;
+  max-width: 1080px;
+}
+
+/* Left-hand menu + one panel at a time */
+.nr-signup-admin .nr-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.nr-signup-admin .nr-nav {
+  position: sticky;
+  top: 48px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.nr-signup-admin .nr-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  text-align: left;
+  color: #1e1e1e;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nr-signup-admin .nr-nav__item + .nr-nav__item {
+  margin-top: 2px;
+}
+
+.nr-signup-admin .nr-nav__item:hover {
+  background: #f6f7f7;
+}
+
+.nr-signup-admin .nr-nav__item:focus-visible {
+  outline: 2px solid #2271b1;
+  outline-offset: 1px;
+}
+
+.nr-signup-admin .nr-nav__item.is-active {
+  background: #f0f6fc;
+  color: #2271b1;
+  box-shadow: inset 3px 0 0 #2271b1;
+}
+
+.nr-signup-admin .nr-nav__item .dashicons {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  color: #757575;
+}
+
+.nr-signup-admin .nr-nav__item.is-active .dashicons {
+  color: #2271b1;
+}
+
+.nr-signup-admin .nr-nav__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nr-signup-admin .nr-nav__label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.nr-signup-admin .nr-nav__status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #757575;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nr-signup-admin .nr-nav__status::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c3c4c7;
+}
+
+.nr-signup-admin .nr-nav__status.is-ok::before { background: #00a32a; }
+.nr-signup-admin .nr-nav__status.is-warn::before { background: #dba617; }
+.nr-signup-admin .nr-nav__status.is-bad::before { background: #d63638; }
+
+/* Compact colour choice */
+.nr-signup-admin .nr-color {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nr-signup-admin .nr-color__swatch {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.nr-signup-admin .nr-color__swatch.is-selected {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2271b1;
+}
+
+.nr-signup-admin .nr-color__swatch:focus-visible {
+  outline: 2px solid #2271b1;
+  outline-offset: 3px;
+}
+
+.nr-signup-admin .nr-color__custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.nr-signup-admin .nr-color__custom input[type="color"] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #c3c4c7;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.nr-signup-admin .nr-color__hex {
+  font-size: 12px;
+}
+
+/* "Use the form": shortcode + Copy */
+.nr-signup-admin .nr-shortcode {
+  padding: 14px 16px;
+  background: #f6f7f7;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.nr-signup-admin .nr-shortcode__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.nr-signup-admin .nr-shortcode__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 6px 12px;
+  background: #fff;
+  border: 1px solid #dcdcde;
+  border-radius: 6px;
+}
+
+.nr-signup-admin .nr-shortcode__code code {
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+
+.nr-signup-admin .nr-shortcode__more {
+  margin-top: 10px;
+}
+
+.nr-signup-admin .nr-shortcode__more summary {
+  cursor: pointer;
+  color: #2271b1;
+}
+
+.nr-signup-admin .nr-shortcode__more ul {
+  margin: 8px 0 0 18px;
+  list-style: disc;
+}
+
+.nr-signup-admin .nr-shortcode__more li {
+  margin-bottom: 4px;
+}
+
+/* Form preview: the real form styles on a light and a dark background */
+.nr-signup-admin .nr-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.nr-signup-admin .nr-preview__light,
+.nr-signup-admin .nr-preview__dark {
+  padding: 28px 24px;
+}
+
+.nr-signup-admin .nr-preview__light {
+  background: #fff;
+}
+
+.nr-signup-admin .nr-preview__dark {
+  background: #1b1b1b;
+}
+
+.nr-signup-admin .nr-preview .nr-signup__input {
+  pointer-events: none;
+}
+
+@media (max-width: 1200px) {
+  .nr-signup-admin .nr-preview {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nr-signup-admin .nr-panel__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* Narrow screens: the menu becomes a scrolling row of tabs */
+@media (max-width: 900px) {
+  .nr-signup-admin .nr-layout {
+    grid-template-columns: 1fr;
+  }
+  .nr-signup-admin .nr-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .nr-signup-admin .nr-nav__item {
+    width: auto;
+    flex: 0 0 auto;
+  }
+  .nr-signup-admin .nr-nav__item + .nr-nav__item {
+    margin-top: 0;
+  }
+  .nr-signup-admin .nr-nav__item.is-active {
+    box-shadow: inset 0 -3px 0 #2271b1;
+  }
 }
 
 .nr-signup-admin h1 {

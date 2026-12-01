@@ -714,6 +714,37 @@ test('Redirect URL: saved from settings, used by forms, overridable per form', f
     eq(NR_Signup_Settings::get('redirect_url'), '', 'clearing turns redirects off');
 });
 
+test('Form look: settings change every form; a shortcode can still override', function () {
+    $html = NR_Signup_Form::render([]);
+    check(strpos($html, 'placeholder="Enter your email"') !== false, 'default placeholder');
+    check(strpos($html, '>Subscribe<') !== false, 'default button text');
+    check(strpos($html, '--nr-accent') === false, 'default colours come from the stylesheet');
+
+    $r = NR_Signup_Admin_Api::save_settings(new WP_REST_Request([
+        'form_placeholder' => 'Your best email', 'form_button' => 'Join free',
+        'form_accent' => '#1A73E8', 'form_button_ink' => '#fff',
+    ]));
+    eq($r->data['errors'], [], 'saved');
+    eq($r->data['state']['settings']['form_accent'], '#1a73e8', 'colour stored lowercase');
+
+    $html = NR_Signup_Form::render([]);
+    check(strpos($html, 'placeholder="Your best email"') !== false, 'placeholder from settings');
+    check(strpos($html, '>Join free<') !== false, 'button text from settings');
+    check(strpos($html, '--nr-accent:#1a73e8;--nr-accent-ink:#fff;') !== false, 'colours applied');
+
+    $html = NR_Signup_Form::render(['placeholder' => 'Email for footer', 'accent' => '#000000']);
+    check(strpos($html, 'placeholder="Email for footer"') !== false, 'shortcode placeholder wins');
+    check(strpos($html, '--nr-accent:#000000;') !== false, 'shortcode colour wins');
+
+    $r = NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['form_accent' => 'red', 'form_button_ink' => '#12345']));
+    eq(count($r->data['errors']), 2, 'bad colours reported');
+    eq(NR_Signup_Settings::get('form_accent'), '#1a73e8', 'bad colour not saved');
+
+    NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['form_placeholder' => '', 'form_button' => '', 'form_accent' => '', 'form_button_ink' => '']));
+    $html = NR_Signup_Form::render([]);
+    check(strpos($html, 'placeholder="Enter your email"') !== false && strpos($html, '--nr-accent') === false, 'clearing restores the defaults');
+});
+
 /* ====================================================================== */
 
 $r = $GLOBALS['RESULTS'];

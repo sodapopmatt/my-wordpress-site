@@ -76,7 +76,12 @@ class NR_Signup_Admin_Api {
                 'turnstile_site_key'   => (string) $s['turnstile_site_key'],
                 'alert_email'          => (string) $s['alert_email'],
                 'redirect_url'         => (string) $s['redirect_url'],
+                'form_placeholder'     => (string) $s['form_placeholder'],
+                'form_button'          => (string) $s['form_button'],
+                'form_accent'          => (string) $s['form_accent'],
+                'form_button_ink'      => (string) $s['form_button_ink'],
             ],
+            'form_defaults' => NR_Signup_Settings::FORM_DEFAULTS,
             // What's actually in effect, including values inherited from the old plugins.
             'effective' => [
                 'meta_pixel_id'      => NR_Signup_Settings::get('meta_pixel_id'),

@@ -12,6 +12,26 @@ class NR_Signup_Admin {
     const PAGE = 'nr-signup';
 
     private static $settings_hook = '';
+    private static $signups_hook  = '';
+
+    /** Status pills: label + tone (tone only adds colour; the label always says it). */
+    const RESULT = [
+        'new'         => ['New', 'good'],
+        'reactivated' => ['Returning', 'good'],
+        'existing'    => ['Already subscribed', 'neutral'],
+        'unknown'     => ['Unknown', 'neutral'],
+        'processing'  => ['Processing', 'warn'],
+        'retrying'    => ['Retrying', 'warn'],
+        'failed'      => ['Failed', 'bad'],
+    ];
+
+    const META = [
+        'sent'     => ['Sent', 'good'],
+        'skipped'  => ['Not sent', 'neutral'],
+        'pending'  => ['Pending', 'neutral'],
+        'retrying' => ['Retrying', 'warn'],
+        'failed'   => ['Failed', 'bad'],
+    ];
 
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
@@ -20,17 +40,22 @@ class NR_Signup_Admin {
     }
 
     public static function menu() {
-        add_menu_page('NR Signup', 'NR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
+        self::$signups_hook = (string) add_menu_page('NR Signup', 'NR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
         add_submenu_page(self::PAGE, 'Signups', 'Signups', 'manage_options', self::PAGE, [__CLASS__, 'render']);
         self::$settings_hook = (string) add_submenu_page(self::PAGE, 'NR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
     }
 
-    /** The settings screen uses WordPress's own components (same look as Beehiiv Sync), no build step. */
     public static function enqueue($hook_suffix) {
+        if ($hook_suffix === self::$signups_hook) {
+            wp_enqueue_style('nr-signup-admin-signups', NR_SIGNUP_URL . 'assets/css/nr-admin-signups.css', [], NR_SIGNUP_VERSION);
+            return;
+        }
         if ($hook_suffix !== self::$settings_hook) {
             return;
         }
-        wp_enqueue_style('nr-signup-admin', NR_SIGNUP_URL . 'assets/css/nr-admin-settings.css', ['wp-components'], NR_SIGNUP_VERSION);
+        // The settings screen uses WordPress's own components (same look as Beehiiv Sync), no build step.
+        wp_enqueue_style('nr-signup', NR_SIGNUP_URL . 'assets/css/nr-signup.css', [], NR_SIGNUP_VERSION); // for the Form preview
+        wp_enqueue_style('nr-signup-admin', NR_SIGNUP_URL . 'assets/css/nr-admin-settings.css', ['wp-components', 'nr-signup'], NR_SIGNUP_VERSION);
         wp_enqueue_script('nr-signup-admin', NR_SIGNUP_URL . 'assets/js/nr-admin-settings.js', ['wp-element', 'wp-components', 'wp-api-fetch'], NR_SIGNUP_VERSION, true);
         wp_add_inline_script('nr-signup-admin', 'window.nrSignupAdmin = ' . wp_json_encode([
             'path'       => '/' . NR_Signup_Rest::NS . NR_Signup_Admin_Api::BASE,
@@ -67,6 +92,8 @@ class NR_Signup_Admin {
         exit;
     }
 
+    /* ------------------------------------------------------------------ */
+
     public static function render() {
         if (!current_user_can('manage_options')) {
             return;
@@ -83,118 +110,175 @@ class NR_Signup_Admin {
 
         $s = $week['status'];
         $c = $week['capi'];
-        $new_total = ($s['new'] ?? 0) + ($s['reactivated'] ?? 0);
+        $tiles = [
+            ['New subscribers', ($s['new'] ?? 0) + ($s['reactivated'] ?? 0)],
+            ['Already subscribed', $s['existing'] ?? 0],
+            ['Sent to Meta', $c['sent'] ?? 0],
+            ['Needs attention', ($s['retrying'] ?? 0) + ($s['failed'] ?? 0) + ($c['failed'] ?? 0)],
+        ];
         ?>
-        <div class="wrap">
-            <h1>NR Signup</h1>
+        <div class="wrap nr-signups">
+            <div class="nr-head">
+                <h1>Signups</h1>
+                <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=' . NR_Signup_Settings::PAGE)); ?>">Settings</a>
+            </div>
 
             <?php if (!empty($_GET['retried'])) : ?>
-                <div class="notice notice-info is-dismissible"><p>Retried signup #<?php echo (int) $_GET['retried']; ?>. See its notes below.</p></div>
+                <div class="notice notice-info is-dismissible"><p>Retried signup #<?php echo (int) $_GET['retried']; ?>.</p></div>
             <?php endif; ?>
 
             <?php self::render_health($latest ? $latest[0] : null); ?>
 
-            <h2>Last 7 days</h2>
-            <table class="widefat striped" style="max-width:720px">
-                <tbody>
-                    <tr><th>New subscribers (incl. reactivated)</th><td><strong><?php echo (int) $new_total; ?></strong></td></tr>
-                    <tr><th>Already subscribed (not counted)</th><td><?php echo (int) ($s['existing'] ?? 0); ?></td></tr>
-                    <tr><th>Waiting on retry</th><td><?php echo (int) ($s['retrying'] ?? 0); ?></td></tr>
-                    <tr><th>Failed</th><td><?php echo (int) ($s['failed'] ?? 0); ?></td></tr>
-                    <tr><th>Conversions sent to Meta</th><td><strong><?php echo (int) ($c['sent'] ?? 0); ?></strong><?php echo !empty($c['failed']) ? ' &nbsp;<span style="color:#b32d2e">' . (int) $c['failed'] . ' failed</span>' : ''; ?></td></tr>
-                </tbody>
-            </table>
-
-            <h2 style="margin-top:2em">Signups</h2>
-            <ul class="subsubsub">
-                <?php
-                $filters = ['' => 'All', 'new' => 'New', 'reactivated' => 'Reactivated', 'existing' => 'Existing', 'retrying' => 'Retrying', 'failed' => 'Failed'];
-                $links   = [];
-                foreach ($filters as $key => $label) {
-                    $url     = admin_url('admin.php?page=' . self::PAGE . ($key ? '&status=' . $key : ''));
-                    $links[] = '<li><a href="' . esc_url($url) . '"' . ($status === $key ? ' class="current"' : '') . '>' . esc_html($label) . '</a></li>';
-                }
-                echo implode(' | ', $links); // phpcs:ignore WordPress.Security.EscapeOutput -- built from escaped parts
-                ?>
-            </ul>
-            <table class="widefat striped">
-                <thead>
-                    <tr>
-                        <th>#</th><th>When</th><th>Email</th><th>Result</th><th>Meta</th><th>Bot check</th><th>Source</th><th>Notes</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php if (!$rows) : ?>
-                    <tr><td colspan="8">No signups yet.</td></tr>
-                <?php endif; ?>
-                <?php foreach ($rows as $r) : ?>
-                    <tr>
-                        <td><?php echo (int) $r['id']; ?></td>
-                        <td><?php echo esc_html(get_date_from_gmt($r['created_at'], 'M j, g:i a')); ?></td>
-                        <td><?php echo esc_html($r['email']); ?></td>
-                        <td><?php echo self::badge($r['status']); // phpcs:ignore ?></td>
-                        <td><?php echo self::badge($r['capi_status']); // phpcs:ignore ?><?php echo (int) $r['fire_browser'] ? ' <span title="Browser Pixel told to fire">+ pixel</span>' : ''; ?></td>
-                        <td><?php echo esc_html($r['bot_check']); ?></td>
-                        <td>
-                            <?php echo esc_html($r['utm_source'] ? $r['utm_source'] . ($r['utm_campaign'] ? ' / ' . $r['utm_campaign'] : '') : ($r['fbc'] ? 'meta click' : '—')); ?>
-                            <?php if ($r['location']) : ?><br><small><?php echo esc_html($r['location']); ?></small><?php endif; ?>
-                        </td>
-                        <td>
-                            <details><summary>View</summary><pre style="white-space:pre-wrap;max-width:520px;font-size:11px"><?php echo esc_html((string) $r['notes']); ?>event_id: <?php echo esc_html($r['event_id']); ?></pre></details>
-                            <?php if (in_array($r['status'], ['failed', 'retrying'], true) || in_array($r['capi_status'], ['failed', 'retrying'], true)) : ?>
-                                <a class="button button-small" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=nr_signup_retry&id=' . (int) $r['id']), 'nr_signup_retry_' . (int) $r['id'])); ?>">Retry now</a>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
+            <div class="nr-tiles" aria-label="Last 7 days">
+                <?php foreach ($tiles as [$label, $value]) : ?>
+                    <div class="nr-tile">
+                        <div class="nr-tile__value"><?php echo esc_html(number_format_i18n((int) $value)); ?></div>
+                        <div class="nr-tile__label"><?php echo esc_html($label); ?></div>
+                    </div>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
+                <div class="nr-tiles__period">Last 7 days</div>
+            </div>
+
+            <div class="nr-card">
+                <div class="nr-card__bar">
+                    <nav class="nr-filters" aria-label="Filter signups">
+                        <?php
+                        $filters = ['' => 'All', 'new' => 'New', 'reactivated' => 'Returning', 'existing' => 'Already subscribed', 'retrying' => 'Retrying', 'failed' => 'Failed'];
+                        foreach ($filters as $key => $label) {
+                            $url = admin_url('admin.php?page=' . self::PAGE . ($key ? '&status=' . $key : ''));
+                            printf(
+                                '<a href="%s" class="nr-filter%s"%s>%s</a>',
+                                esc_url($url),
+                                $status === $key ? ' is-active' : '',
+                                $status === $key ? ' aria-current="page"' : '',
+                                esc_html($label)
+                            );
+                        }
+                        ?>
+                    </nav>
+                    <span class="nr-count"><?php echo esc_html(number_format_i18n($total)); ?></span>
+                </div>
+
+                <?php if (!$rows) : ?>
+                    <p class="nr-empty">No signups yet.</p>
+                <?php else : ?>
+                    <table class="nr-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Email</th>
+                                <th scope="col">Result</th>
+                                <th scope="col">Meta</th>
+                                <th scope="col">Source</th>
+                                <th scope="col">When</th>
+                                <th scope="col"><span class="screen-reader-text">Details</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($rows as $r) : self::render_row($r); endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
+
             <?php
             $pages = (int) ceil($total / $per);
             if ($pages > 1) {
-                echo '<div class="tablenav"><div class="tablenav-pages">';
-                echo paginate_links(['base' => add_query_arg('paged', '%#%'), 'format' => '', 'current' => $paged, 'total' => $pages]); // phpcs:ignore
-                echo '</div></div>';
+                echo '<div class="nr-pages">';
+                echo paginate_links(['base' => add_query_arg('paged', '%#%'), 'format' => '', 'current' => $paged, 'total' => $pages, 'prev_text' => '‹', 'next_text' => '›']); // phpcs:ignore
+                echo '</div>';
             }
             ?>
         </div>
         <?php
     }
 
-    private static function render_health(?array $latest) {
-        $checks = [
-            ['Beehiiv connected', NR_Signup_Beehiiv::configured(), 'Add the Publication ID and API key in Settings.'],
-            ['Meta Conversions API connected', NR_Signup_Meta::configured(), 'Add the Pixel ID and access token in Settings (or turn Meta off).'],
-            ['Meta test mode off', NR_Signup_Settings::get('meta_test_event_code') === '', 'A test event code is set: live conversions only appear in Test Events.'],
-            ['Bot protection (Turnstile)', NR_Signup_Turnstile::configured(), 'Optional but recommended: add Cloudflare Turnstile keys in Settings.'],
-            ['Background retries', function_exists('as_schedule_single_action'), 'Action Scheduler not found (WooCommerce off?). Falling back to WP-Cron.'],
-        ];
-        if ($latest) {
-            $checks[] = ['Cloudflare location headers', $latest['geo_city'] !== '' || $latest['geo_zip'] !== '', 'The latest signup has no city/zip. Turn on Cloudflare → Rules → Managed Transforms → "Add visitor location headers".'];
-        }
+    private static function render_row(array $r) {
+        $id         = (int) $r['id'];
+        $needs_help = in_array($r['status'], ['failed', 'retrying'], true) || in_array($r['capi_status'], ['failed', 'retrying'], true);
         ?>
-        <h2>Health</h2>
-        <table class="widefat" style="max-width:720px">
-            <tbody>
-            <?php foreach ($checks as [$label, $ok, $fix]) : ?>
-                <tr>
-                    <td style="width:28px"><?php echo $ok ? '<span style="color:#008a20" aria-label="OK">✔</span>' : '<span style="color:#b32d2e" aria-label="Problem">✖</span>'; ?></td>
-                    <td><strong><?php echo esc_html($label); ?></strong><?php echo $ok ? '' : '<br><span class="description">' . esc_html($fix) . '</span>'; ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
+        <tr>
+            <td class="nr-email"><?php echo esc_html($r['email']); ?></td>
+            <td><?php echo self::pill(self::RESULT, $r['status']); // phpcs:ignore -- escaped in pill() ?></td>
+            <td>
+                <?php echo self::pill(self::META, $r['capi_status']); // phpcs:ignore -- escaped in pill() ?>
+            </td>
+            <td class="nr-source">
+                <?php echo esc_html(self::source($r)); ?>
+                <?php if ($r['location']) : ?><span class="nr-sub"><?php echo esc_html($r['location']); ?></span><?php endif; ?>
+            </td>
+            <td class="nr-when"><?php echo esc_html(get_date_from_gmt($r['created_at'], 'M j, g:i a')); ?></td>
+            <td class="nr-actions">
+                <?php if ($needs_help) : ?>
+                    <a class="button button-small" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=nr_signup_retry&id=' . $id), 'nr_signup_retry_' . $id)); ?>">Retry</a>
+                <?php endif; ?>
+                <details class="nr-details">
+                    <summary>Details</summary>
+                    <div class="nr-details__body">
+                        <dl>
+                            <dt>Bot check</dt><dd><?php echo esc_html($r['bot_check'] ?: '—'); ?></dd>
+                            <dt>Browser pixel</dt><dd><?php echo (int) $r['fire_browser'] ? 'Fired' : 'Not fired'; ?></dd>
+                            <dt>Event ID</dt><dd><code><?php echo esc_html($r['event_id']); ?></code></dd>
+                            <?php if ($r['source_url']) : ?><dt>Page</dt><dd><?php echo esc_html($r['source_url']); ?></dd><?php endif; ?>
+                        </dl>
+                        <?php if (trim((string) $r['notes']) !== '') : ?>
+                            <pre><?php echo esc_html(trim((string) $r['notes'])); ?></pre>
+                        <?php endif; ?>
+                    </div>
+                </details>
+            </td>
+        </tr>
         <?php
     }
 
-    private static function badge(string $value): string {
-        $colors = [
-            'new' => '#008a20', 'reactivated' => '#008a20', 'sent' => '#008a20',
-            'existing' => '#646970', 'skipped' => '#646970', 'unknown' => '#646970', 'pending' => '#646970',
-            'processing' => '#996800', 'retrying' => '#996800',
-            'failed' => '#b32d2e',
+    /** Where the signup came from, in plain words. */
+    private static function source(array $r): string {
+        if ($r['utm_source']) {
+            return $r['utm_source'] . ($r['utm_campaign'] ? ' · ' . $r['utm_campaign'] : '');
+        }
+        if ($r['fbc']) {
+            return 'Meta ad';
+        }
+        if ($r['referrer']) {
+            $host = wp_parse_url($r['referrer'], PHP_URL_HOST);
+            return $host ? preg_replace('/^www\./', '', $host) : 'Referral';
+        }
+        return 'Direct';
+    }
+
+    private static function pill(array $map, string $value): string {
+        [$label, $tone] = $map[$value] ?? [ucfirst($value), 'neutral'];
+        return '<span class="nr-pill is-' . esc_attr($tone) . '">' . esc_html($label) . '</span>';
+    }
+
+    /** One row of chips; text only appears for something that needs fixing. */
+    private static function render_health(?array $latest) {
+        $checks = [
+            ['Beehiiv', NR_Signup_Beehiiv::configured(), 'Connect Beehiiv in Settings.'],
+            ['Meta', NR_Signup_Meta::configured(), 'Meta is off or missing its Pixel ID or token.'],
+            ['Live mode', NR_Signup_Settings::get('meta_test_event_code') === '', 'Meta test mode is on: clear the test event code before going live.'],
+            ['Bot protection', NR_Signup_Turnstile::configured(), ''],
+            ['Retries', function_exists('as_schedule_single_action'), 'Action Scheduler not found; using WP-Cron.'],
         ];
-        $color = $colors[$value] ?? '#646970';
-        return '<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;color:#fff;background:' . esc_attr($color) . '">' . esc_html($value) . '</span>';
+        if ($latest) {
+            $checks[] = ['Location', $latest['geo_city'] !== '' || $latest['geo_zip'] !== '', 'No city/zip: turn on Cloudflare → Rules → Managed Transforms → "Add visitor location headers".'];
+        }
+
+        $problems = array_filter($checks, function ($c) { return !$c[1] && $c[2] !== ''; });
+        ?>
+        <div class="nr-health">
+            <?php foreach ($checks as [$label, $ok]) : ?>
+                <span class="nr-chip <?php echo $ok ? 'is-ok' : 'is-off'; ?>">
+                    <?php echo esc_html($label); ?><span class="screen-reader-text"><?php echo $ok ? ': OK' : ': needs attention'; ?></span>
+                </span>
+            <?php endforeach; ?>
+        </div>
+        <?php if ($problems) : ?>
+            <ul class="nr-problems">
+                <?php foreach ($problems as [$label, , $fix]) : ?>
+                    <li><?php echo esc_html($fix); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <?php
     }
 }
