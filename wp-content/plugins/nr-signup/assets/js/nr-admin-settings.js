@@ -1,5 +1,5 @@
 /**
- * NR Signup settings screen.
+ * NNR Signup settings screen.
  *
  * Built from WordPress's own admin components (the same ones Beehiiv Sync
  * uses), loaded from WordPress itself, so there is no build step.

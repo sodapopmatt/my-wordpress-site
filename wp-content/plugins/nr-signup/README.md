@@ -1,4 +1,4 @@
-# NR Signup
+# NNR Signup
 
 The News N' Roses newsletter signup form. One plugin replaces the Forminator signup form,
 *NR Beehiiv Forminator* and *NR Meta Forminator*.
@@ -22,13 +22,13 @@ The same email submitted twice within 60 seconds (double-click, automatic retry)
 
 ## Setup
 
-1. Activate **NR Signup**. Its settings start with the values from the old NR Beehiiv / NR Meta plugins.
-2. **NR Signup → Settings**: check the Graph API version. Optionally add Turnstile keys.
+1. Activate **NNR Signup**. Its settings start with the values from the old NR Beehiiv / NR Meta plugins.
+2. **NNR Signup → Settings**: check the Graph API version. Optionally add Turnstile keys.
    Secrets can live in `wp-config.php` instead:
    `NR_SIGNUP_BEEHIIV_API_KEY`, `NR_SIGNUP_META_ACCESS_TOKEN`, `NR_SIGNUP_TURNSTILE_SECRET_KEY`.
 3. Cloudflare → Rules → Managed Transforms → turn on **Add visitor location headers**
    (city/zip for Beehiiv and Meta; replaces ip-api.com).
-4. Put the form on a page: the WPBakery element **NR Signup Form**, or the shortcode
+4. Put the form on a page: the WPBakery element **NNR Signup Form**, or the shortcode
 
    ```
    [nr_signup location="subscribe-page"]
@@ -36,7 +36,7 @@ The same email submitted twice within 60 seconds (double-click, automatic retry)
 
    Options: `button`, `placeholder`, `fineprint`, `success_title`, `success_text`, `location`,
    `layout="inline|stacked"`, `theme="light|dark"`, `accent="#cc0000"`, `redirect="https://…"`.
-5. **NR Signup → Signups** shows each signup, its result, what was sent to Meta, and a health check.
+5. **NNR Signup → Signups** shows each signup, its result, what was sent to Meta, and a health check.
 
 ## Tests
 

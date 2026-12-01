@@ -19,7 +19,7 @@ class NR_Signup_Form {
 
     public static function defaults(): array {
         return [
-            // Site-wide wording and colours come from NR Signup → Settings → Form;
+            // Site-wide wording and colours come from NNR Signup → Settings → Form;
             // a single form can still override them with these shortcode options.
             'button'        => NR_Signup_Settings::form('form_button'),
             'placeholder'   => NR_Signup_Settings::form('form_placeholder'),
@@ -206,7 +206,7 @@ class NR_Signup_Form {
         }
         $d = self::defaults();
         vc_map([
-            'name'        => 'NR Signup Form',
+            'name'        => 'NNR Signup Form',
             'base'        => self::SHORTCODE,
             'category'    => "News N' Roses",
             'icon'        => 'icon-wpb-ui-custom_heading',
@@ -221,7 +221,7 @@ class NR_Signup_Form {
                 ['type' => 'dropdown', 'heading' => 'Layout', 'param_name' => 'layout', 'value' => ['Inline (button beside field)' => 'inline', 'Stacked' => 'stacked']],
                 ['type' => 'dropdown', 'heading' => 'Background', 'param_name' => 'theme', 'value' => ['Light' => 'light', 'Dark' => 'dark']],
                 ['type' => 'colorpicker', 'heading' => 'Button colour', 'param_name' => 'accent'],
-                ['type' => 'textfield', 'heading' => 'Redirect after signup (optional)', 'param_name' => 'redirect', 'description' => 'Leave blank to use the Redirect URL from NR Signup → Settings. Type none to stay on the page. {email} is replaced with the subscriber\'s email.'],
+                ['type' => 'textfield', 'heading' => 'Redirect after signup (optional)', 'param_name' => 'redirect', 'description' => 'Leave blank to use the Redirect URL from NNR Signup → Settings. Type none to stay on the page. {email} is replaced with the subscriber\'s email.'],
             ],
         ]);
     }

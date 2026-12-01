@@ -120,7 +120,7 @@ class NR_Signup_Store {
         $data = self::only_columns($data + ['created_at' => $now, 'updated_at' => $now]);
         $ok   = $wpdb->insert(self::table(), $data);
         if ($ok === false) {
-            throw new RuntimeException('NR Signup: could not save signup: ' . $wpdb->last_error);
+            throw new RuntimeException('NNR Signup: could not save signup: ' . $wpdb->last_error);
         }
         return (int) $wpdb->insert_id;
     }
@@ -196,6 +196,17 @@ class NR_Signup_Store {
             'SELECT * FROM ' . self::table() . ' ORDER BY id DESC LIMIT %d OFFSET %d',
             $limit, $offset
         ), ARRAY_A) ?: [];
+    }
+
+    /** Permanently delete these signups. Returns how many were deleted. */
+    public function delete(array $ids): int {
+        global $wpdb;
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '%d'));
+        return (int) $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . " WHERE id IN ($placeholders)", $ids));
     }
 
     public function count(string $status = ''): int {

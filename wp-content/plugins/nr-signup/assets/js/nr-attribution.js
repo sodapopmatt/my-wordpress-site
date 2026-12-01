@@ -1,5 +1,5 @@
 /**
- * NR Signup attribution beacon.
+ * NNR Signup attribution beacon.
  *
  * Runs on every page but only sends anything when the visit arrives with a
  * Meta click ID (fbclid) or UTM tags. The server then stores them in

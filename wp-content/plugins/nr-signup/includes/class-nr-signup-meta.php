@@ -99,7 +99,7 @@ class NR_Signup_Meta {
         return time() - self::event_time($row) > self::MAX_EVENT_AGE - 3600;
     }
 
-    const TEST_EVENT_NAME = 'NR Signup connection test';
+    const TEST_EVENT_NAME = 'NNR Signup connection test';
 
     /**
      * Check a Pixel ID + access token.
@@ -172,7 +172,7 @@ class NR_Signup_Meta {
                 'event_source_url' => home_url('/'),
                 'user_data'        => [
                     'external_id'       => [hash('sha256', 'nr-signup-connection-test')],
-                    'client_user_agent' => 'NR Signup connection test',
+                    'client_user_agent' => 'NNR Signup connection test',
                 ],
             ]],
             'test_event_code' => $test_code,

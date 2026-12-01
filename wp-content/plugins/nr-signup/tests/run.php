@@ -1,6 +1,6 @@
 <?php
 /**
- * Offline tests for NR Signup.  Run:  php wp-content/plugins/nr-signup/tests/run.php
+ * Offline tests for NNR Signup.  Run:  php wp-content/plugins/nr-signup/tests/run.php
  * Exit code 0 = all passed.
  */
 
@@ -662,7 +662,7 @@ test('Meta test: with a test code, sends one labelled test event only', function
     check(strpos($calls[0]['url'], 'meta_secret_token') === false, 'token not in URL');
     $p = json_decode($calls[0]['args']['body'], true);
     eq($p['test_event_code'], 'TEST5521', 'carries the test code');
-    eq($p['data'][0]['event_name'], 'NR Signup connection test', 'clearly labelled, not CompleteRegistration');
+    eq($p['data'][0]['event_name'], 'NNR Signup connection test', 'clearly labelled, not CompleteRegistration');
 
     t_reset();
     configure();
@@ -743,6 +743,22 @@ test('Form look: settings change every form; a shortcode can still override', fu
     NR_Signup_Admin_Api::save_settings(new WP_REST_Request(['form_placeholder' => '', 'form_button' => '', 'form_accent' => '', 'form_button_ink' => '']));
     $html = NR_Signup_Form::render([]);
     check(strpos($html, 'placeholder="Enter your email"') !== false && strpos($html, '--nr-accent') === false, 'clearing restores the defaults');
+});
+
+test('Deleting a signup that is still retrying: the retry ends quietly', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(t_resp(503, 'down'));
+    NR_Signup_Processor::submit(params(), server(), []);
+    $store = NR_Signup_Store::instance();
+    $id    = (int) $store->last()['id'];
+    eq($store->last()['status'], 'retrying', 'queued for retry');
+
+    eq($store->delete([$id, $id, 999]), 1, 'deleted once (duplicates and unknown IDs ignored)');
+    $calls = count(t_calls());
+    NR_Signup_Processor::run_retry($id);
+    eq(count(t_calls()), $calls, 'retry does nothing once deleted');
+    eq($store->get($id), null, 'gone');
 });
 
 /* ====================================================================== */

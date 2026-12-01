@@ -264,7 +264,7 @@ class NR_Signup_Settings {
         }
         ?>
         <div class="wrap nr-signup-admin">
-            <h1>NR Signup settings</h1>
+            <h1>NNR Signup settings</h1>
             <div id="nr-signup-settings-root"><p>Loading…</p></div>
             <noscript><div class="notice notice-error"><p>This settings screen needs JavaScript.</p></div></noscript>
         </div>

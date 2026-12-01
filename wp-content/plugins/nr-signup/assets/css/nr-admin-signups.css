@@ -152,6 +152,36 @@
   background: #1e1e1e;
 }
 
+.nr-signups .nr-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nr-signups .nr-delete[hidden] {
+  display: none;
+}
+
+.nr-signups .button.nr-delete {
+  color: #b32d2e;
+  border-color: #b32d2e;
+}
+
+.nr-signups .button.nr-delete:hover {
+  color: #fff;
+  background: #b32d2e;
+  border-color: #b32d2e;
+}
+
+.nr-signups .nr-table .nr-check {
+  width: 18px;
+  padding-right: 0;
+}
+
+.nr-signups .nr-table .nr-check input {
+  margin: 0;
+}
+
 .nr-signups .nr-count {
   font-size: 13px;
   color: #757575;
@@ -332,8 +362,8 @@
   .nr-signups .nr-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .nr-signups .nr-table th:nth-child(4),
-  .nr-signups .nr-table td:nth-child(4) {
+  .nr-signups .nr-table th:nth-child(5),
+  .nr-signups .nr-table td:nth-child(5) {
     display: none;
   }
 }

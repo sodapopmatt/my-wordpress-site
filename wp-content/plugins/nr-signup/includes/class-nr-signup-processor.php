@@ -109,7 +109,7 @@ class NR_Signup_Processor {
         try {
             $row['id'] = $store->insert($row);
         } catch (Throwable $e) {
-            error_log('NR Signup: ' . $e->getMessage());
+            error_log('NNR Signup: ' . $e->getMessage());
             return self::error(500, 'server_error');
         }
 
@@ -207,7 +207,7 @@ class NR_Signup_Processor {
                 $update['capi_status'] = 'skipped';
                 $note = sprintf('Beehiiv failed after %d attempt(s): %s', $attempts, $result['error']);
                 if ($result['retryable']) {
-                    self::alert('beehiiv-failed', 'A signup could not be sent to Beehiiv', "Signup #{$id} failed after {$attempts} attempts.\n{$result['error']}\n\nThe email is saved in the NR Signup list so you can add it by hand.");
+                    self::alert('beehiiv-failed', 'A signup could not be sent to Beehiiv', "Signup #{$id} failed after {$attempts} attempts.\n{$result['error']}\n\nThe email is saved in the NNR Signup list so you can add it by hand.");
                 } elseif ($first) {
                     $row['_rejected'] = true;
                 }
@@ -276,7 +276,7 @@ class NR_Signup_Processor {
         } else {
             $update['capi_status'] = 'failed';
             $note = sprintf('Meta failed after %d attempt(s): %s', $attempts, $result['error']);
-            self::alert('meta-failed', 'Meta Conversions API is rejecting events', "Signup #{$id}: {$result['error']}\n\nCheck the access token, Pixel ID and Graph API version in NR Signup settings.");
+            self::alert('meta-failed', 'Meta Conversions API is rejecting events', "Signup #{$id}: {$result['error']}\n\nCheck the access token, Pixel ID and Graph API version in NNR Signup settings.");
         }
 
         $store->update($id, $update);
@@ -307,7 +307,7 @@ class NR_Signup_Processor {
 
         $to = NR_Signup_Settings::get('alert_email') ?: (string) get_option('admin_email');
         if ($to !== '') {
-            wp_mail($to, '[NR Signup] ' . $subject, $message . "\n\nDetails: " . admin_url('admin.php?page=nr-signup'));
+            wp_mail($to, '[NNR Signup] ' . $subject, $message . "\n\nDetails: " . admin_url('admin.php?page=nr-signup'));
         }
     }
 

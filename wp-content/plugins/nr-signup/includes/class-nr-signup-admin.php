@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * wp-admin → NR Signup: recent signups, what happened to each, and a health check.
+ * wp-admin → NNR Signup: recent signups, what happened to each, and a health check.
  */
 class NR_Signup_Admin {
 
@@ -37,12 +37,29 @@ class NR_Signup_Admin {
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue']);
         add_action('admin_post_nr_signup_retry', [__CLASS__, 'handle_retry']);
+        add_action('admin_post_nr_signup_delete', [__CLASS__, 'handle_delete']);
+    }
+
+    /** Delete the ticked signups (from this list only; Beehiiv is untouched). */
+    public static function handle_delete() {
+        if (!current_user_can('manage_options')) {
+            wp_die('Not allowed');
+        }
+        check_admin_referer('nr_signup_delete');
+
+        $ids     = isset($_POST['ids']) && is_array($_POST['ids']) ? array_map('absint', wp_unslash($_POST['ids'])) : [];
+        $deleted = NR_Signup_Store::instance()->delete($ids);
+
+        $back = wp_get_referer() ?: admin_url('admin.php?page=' . self::PAGE);
+        $back = remove_query_arg(['retried', 'deleted', 'paged'], $back);
+        wp_safe_redirect(add_query_arg('deleted', $deleted, $back));
+        exit;
     }
 
     public static function menu() {
-        self::$signups_hook = (string) add_menu_page('NR Signup', 'NR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
+        self::$signups_hook = (string) add_menu_page('NNR Signup', 'NNR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
         add_submenu_page(self::PAGE, 'Signups', 'Signups', 'manage_options', self::PAGE, [__CLASS__, 'render']);
-        self::$settings_hook = (string) add_submenu_page(self::PAGE, 'NR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
+        self::$settings_hook = (string) add_submenu_page(self::PAGE, 'NNR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
     }
 
     public static function enqueue($hook_suffix) {
@@ -126,6 +143,10 @@ class NR_Signup_Admin {
             <?php if (!empty($_GET['retried'])) : ?>
                 <div class="notice notice-info is-dismissible"><p>Retried signup #<?php echo (int) $_GET['retried']; ?>.</p></div>
             <?php endif; ?>
+            <?php if (isset($_GET['deleted'])) :
+                $n = (int) $_GET['deleted']; ?>
+                <div class="notice notice-success is-dismissible"><p><?php echo esc_html(sprintf(_n('Deleted %d signup.', 'Deleted %d signups.', $n), $n)); ?></p></div>
+            <?php endif; ?>
 
             <?php self::render_health($latest ? $latest[0] : null); ?>
 
@@ -139,7 +160,9 @@ class NR_Signup_Admin {
                 <div class="nr-tiles__period">Last 7 days</div>
             </div>
 
-            <div class="nr-card">
+            <form class="nr-card" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-nr-delete-form>
+                <input type="hidden" name="action" value="nr_signup_delete" />
+                <?php wp_nonce_field('nr_signup_delete'); ?>
                 <div class="nr-card__bar">
                     <nav class="nr-filters" aria-label="Filter signups">
                         <?php
@@ -156,7 +179,10 @@ class NR_Signup_Admin {
                         }
                         ?>
                     </nav>
-                    <span class="nr-count"><?php echo esc_html(number_format_i18n($total)); ?></span>
+                    <div class="nr-bar-right">
+                        <button type="submit" class="button nr-delete" hidden>Delete <span data-nr-selected>0</span></button>
+                        <span class="nr-count"><?php echo esc_html(number_format_i18n($total)); ?></span>
+                    </div>
                 </div>
 
                 <?php if (!$rows) : ?>
@@ -165,6 +191,7 @@ class NR_Signup_Admin {
                     <table class="nr-table">
                         <thead>
                             <tr>
+                                <th scope="col" class="nr-check"><input type="checkbox" data-nr-select-all aria-label="Select all signups on this page" /></th>
                                 <th scope="col">Email</th>
                                 <th scope="col">Result</th>
                                 <th scope="col">Meta</th>
@@ -178,7 +205,33 @@ class NR_Signup_Admin {
                         </tbody>
                     </table>
                 <?php endif; ?>
-            </div>
+            </form>
+            <script>
+            (function () {
+              var form = document.querySelector('[data-nr-delete-form]');
+              if (!form) return;
+              var all = form.querySelector('[data-nr-select-all]');
+              var btn = form.querySelector('.nr-delete');
+              var count = form.querySelector('[data-nr-selected]');
+              function boxes() { return form.querySelectorAll('input[name="ids[]"]'); }
+              function update() {
+                var n = form.querySelectorAll('input[name="ids[]"]:checked').length;
+                count.textContent = n;
+                btn.hidden = n === 0;
+                if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
+              }
+              form.addEventListener('change', function (e) {
+                if (e.target === all) boxes().forEach(function (b) { b.checked = all.checked; });
+                update();
+              });
+              form.addEventListener('submit', function (e) {
+                var n = form.querySelectorAll('input[name="ids[]"]:checked').length;
+                if (!n || !window.confirm('Delete ' + n + (n === 1 ? ' signup' : ' signups') + "? This only removes them from this list. It doesn't unsubscribe anyone from Beehiiv.")) {
+                  e.preventDefault();
+                }
+              });
+            })();
+            </script>
 
             <?php
             $pages = (int) ceil($total / $per);
@@ -197,6 +250,7 @@ class NR_Signup_Admin {
         $needs_help = in_array($r['status'], ['failed', 'retrying'], true) || in_array($r['capi_status'], ['failed', 'retrying'], true);
         ?>
         <tr>
+            <td class="nr-check"><input type="checkbox" name="ids[]" value="<?php echo $id; ?>" aria-label="<?php echo esc_attr('Select ' . $r['email']); ?>" /></td>
             <td class="nr-email"><?php echo esc_html($r['email']); ?></td>
             <td><?php echo self::pill(self::RESULT, $r['status']); // phpcs:ignore -- escaped in pill() ?></td>
             <td>

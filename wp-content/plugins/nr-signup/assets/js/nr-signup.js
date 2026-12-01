@@ -1,5 +1,5 @@
 /**
- * NR Signup form.
+ * NNR Signup form.
  *
  * - Submits in place to /wp-json/nr/v1/signup. If this script never loads, the
  *   form still works: it posts to admin-post.php and comes back with a message.

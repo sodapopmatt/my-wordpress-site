@@ -213,6 +213,13 @@ class T_Memory_Store {
         }
         return $n;
     }
+    public function delete(array $ids): int {
+        $n = 0;
+        foreach (array_unique(array_map('intval', $ids)) as $id) {
+            if (isset($this->rows[$id])) { unset($this->rows[$id]); $n++; }
+        }
+        return $n;
+    }
     public function last(): array { return end($this->rows); }
 }
 
