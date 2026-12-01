@@ -145,6 +145,78 @@
 }
 
 /*
+ * Inline layout = one joined box, like Beehiiv's embed: a thin accent border
+ * with rounded corners, a white field, and the button attached on the right.
+ * It stays on one line at every width (the field shrinks, the button doesn't).
+ */
+.nr-signup--inline.nr-signup {
+  --nr-field-bg: #ffffff;
+  --nr-field-ink: #14161a;
+  --nr-placeholder: #7a7f87;
+  --nr-radius: 8px;
+  --nr-height: 60px;
+}
+
+.nr-signup--inline.nr-signup .nr-signup__row {
+  flex-wrap: nowrap;
+  gap: 0;
+  background: var(--nr-field-bg);
+  border: 1.5px solid var(--nr-accent);
+  border-radius: var(--nr-radius);
+  overflow: hidden;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.nr-signup--inline.nr-signup .nr-signup__row:focus-within {
+  box-shadow: 0 0 0 4px rgba(204, 0, 0, 0.16);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nr-accent) 20%, transparent);
+}
+
+.nr-signup--inline.nr-signup .nr-signup__row:has(input[aria-invalid="true"]) {
+  border-color: var(--nr-error);
+}
+
+.nr-signup--inline.nr-signup.nr-signup input.nr-signup__input,
+.nr-signup--inline.nr-signup.nr-signup input.nr-signup__input:focus {
+  flex: 1 1 auto;
+  height: calc(var(--nr-height) - 3px);
+  padding: 0 20px;
+  font-size: 18px;
+  color: var(--nr-field-ink);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.nr-signup--inline.nr-signup.nr-signup input.nr-signup__input::placeholder {
+  color: var(--nr-placeholder);
+}
+
+.nr-signup--inline.nr-signup.nr-signup button.nr-signup__button {
+  flex: 0 0 auto;
+  height: calc(var(--nr-height) - 3px);
+  min-width: 0;
+  padding: 0 24px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 380px) {
+  .nr-signup--inline.nr-signup.nr-signup input.nr-signup__input,
+  .nr-signup--inline.nr-signup.nr-signup input.nr-signup__input:focus {
+    padding: 0 14px;
+    font-size: 16px;
+  }
+  .nr-signup--inline.nr-signup.nr-signup button.nr-signup__button {
+    padding: 0 16px;
+    font-size: 17px;
+  }
+}
+
+/*
  * Hover: a soft fade to a slightly darker shade, no movement.
  *
  * Salient fights this with two rules we must beat:

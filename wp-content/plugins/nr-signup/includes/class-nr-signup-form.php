@@ -20,7 +20,7 @@ class NR_Signup_Form {
     public static function defaults(): array {
         return [
             'button'        => 'Subscribe',
-            'placeholder'   => 'Enter your email',
+            'placeholder'   => 'Type your email...',
             'label'         => 'Email address',
             'fineprint'     => 'Free. Unsubscribe anytime.',
             'success_title' => "You're in!",
