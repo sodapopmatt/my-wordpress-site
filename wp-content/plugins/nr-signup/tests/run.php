@@ -513,6 +513,27 @@ test('Form markup: no-JS result message after redirect', function () {
     unset($_GET['nr_signup']);
 });
 
+test('Form markup: honeypot stays hidden even without the stylesheet', function () {
+    configure();
+    $html = NR_Signup_Form::render([]);
+    check((bool) preg_match('/class="nr-signup__hp"[^>]*style="position:absolute;left:-10000px/', $html), 'honeypot hidden by inline style');
+});
+
+test('Stylesheet: printed with the form only when the page head is already out', function () {
+    configure();
+    $html = NR_Signup_Form::render([]);
+    check(strpos($html, 'id="nr-signup-css"') === false, 'normal page: left to wp_head, not inlined');
+
+    t_reset();
+    configure();
+    $GLOBALS['T']['did_action']['wp_head'] = 1;
+    $first  = NR_Signup_Form::render([]);
+    $second = NR_Signup_Form::render([]);
+    check(strpos($first, '<link rel="stylesheet" id="nr-signup-css"') === 0, 'late render (Raw HTML / editor): link printed before the form');
+    check(strpos($first, 'nr-signup.css?ver=test') !== false, 'versioned URL');
+    check(strpos($second, 'nr-signup-css') === false, 'second form on the page: not printed twice');
+});
+
 /* ====================================================================== */
 
 $r = $GLOBALS['RESULTS'];

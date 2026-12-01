@@ -20,9 +20,9 @@ class NR_Signup_Form {
     public static function defaults(): array {
         return [
             'button'        => 'Subscribe',
-            'placeholder'   => 'Type your email...',
+            'placeholder'   => 'Enter your email',
             'label'         => 'Email address',
-            'fineprint'     => 'Free. Unsubscribe anytime.',
+            'fineprint'     => '',
             'success_title' => "You're in!",
             'success_text'  => 'Thanks for subscribing. Keep an eye on your inbox. The next issue is on its way.',
             'location'      => '',
@@ -56,8 +56,29 @@ class NR_Signup_Form {
         }
     }
 
-    private static function enqueue_form_assets() {
-        wp_enqueue_style('nr-signup');
+    /**
+     * Make sure the stylesheet loads, then queue the script.
+     *
+     * @return string A <link> tag to print with the form, or ''. When the page
+     *   head has already been printed (form inside a WPBakery Raw HTML block,
+     *   a widget, or the WPBakery editor preview, which never prints a footer)
+     *   a late wp_enqueue_style() would land in the footer or nowhere, leaving
+     *   the form unstyled. Printing the link with the form fixes both.
+     */
+    private static function enqueue_form_assets(): string {
+        $link = '';
+        if (!wp_style_is('nr-signup', 'done')) {
+            if (did_action('wp_head')) {
+                $link = sprintf(
+                    '<link rel="stylesheet" id="nr-signup-css" href="%s" media="all" />',
+                    esc_url(NR_SIGNUP_URL . 'assets/css/nr-signup.css?ver=' . NR_SIGNUP_VERSION)
+                );
+                wp_styles()->done[] = 'nr-signup'; // never print it a second time
+            } else {
+                wp_enqueue_style('nr-signup');
+            }
+        }
+
         wp_enqueue_script('nr-signup');
 
         $site_key = NR_Signup_Settings::get('turnstile_site_key');
@@ -78,6 +99,8 @@ class NR_Signup_Form {
                 ],
             ]);
         }
+
+        return $link;
     }
 
     /* ------------------------------------------------------------------ */
@@ -87,7 +110,7 @@ class NR_Signup_Form {
     public static function render($atts = []): string {
         $a = shortcode_atts(self::defaults(), is_array($atts) ? $atts : [], self::SHORTCODE);
 
-        self::enqueue_form_assets();
+        $style_link = self::enqueue_form_assets();
 
         self::$instance_count++;
         $uid = 'nr-signup-' . self::$instance_count;
@@ -107,6 +130,7 @@ class NR_Signup_Form {
         $site_key = NR_Signup_Turnstile::configured() ? NR_Signup_Settings::get('turnstile_site_key') : '';
 
         ob_start();
+        echo $style_link; // phpcs:ignore WordPress.Security.EscapeOutput -- built with esc_url above
         ?>
 <div class="nr-signup nr-signup--<?php echo esc_attr($layout); ?> nr-signup--<?php echo esc_attr($theme); ?>"<?php echo self::$instance_count === 1 ? ' id="nr-signup"' : ''; ?>
     data-nr-signup data-state="<?php echo $success ? 'success' : 'idle'; ?>"
@@ -127,7 +151,9 @@ class NR_Signup_Form {
                 <span class="nr-signup__spinner" aria-hidden="true"></span>
             </button>
         </div>
-        <div class="nr-signup__hp" aria-hidden="true">
+        <?php /* Inline style: the honeypot must stay hidden even if the stylesheet fails to load,
+                 otherwise a real reader could fill it in and be silently treated as a bot. */ ?>
+        <div class="nr-signup__hp" aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;">
             <label>Leave this field empty <input type="text" name="nr_website" value="" tabindex="-1" autocomplete="off" /></label>
         </div>
         <?php if ($site_key !== '') : ?>

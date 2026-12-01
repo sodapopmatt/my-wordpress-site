@@ -26,6 +26,8 @@ function t_reset() {
         'http_routes'=> [],
         'mail'       => [],
         'scheduled'  => [],
+        'did_action' => [],
+        'wp_styles'  => (object) ['done' => []],
     ];
     NR_Signup_Store::set_instance(new T_Memory_Store());
     (function () { self::$instance_count = 0; self::$config_printed = false; })->bindTo(null, NR_Signup_Form::class)();
@@ -122,6 +124,9 @@ function shortcode_atts($defaults, $atts) {
     return $out;
 }
 function wp_enqueue_style(...$a) {}
+function did_action($hook) { return $GLOBALS['T']['did_action'][$hook] ?? 0; }
+function wp_styles() { return $GLOBALS['T']['wp_styles']; }
+function wp_style_is($handle, $list = 'enqueued') { return $list === 'done' && in_array($handle, $GLOBALS['T']['wp_styles']->done, true); }
 function wp_enqueue_script(...$a) { $GLOBALS['T']['enqueued'][] = $a[0]; }
 function wp_register_style(...$a) {}
 function wp_register_script(...$a) {}

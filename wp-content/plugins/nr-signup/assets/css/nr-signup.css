@@ -153,8 +153,14 @@
   --nr-field-bg: #ffffff;
   --nr-field-ink: #14161a;
   --nr-placeholder: #7a7f87;
+  --nr-focus-border: #111111;
   --nr-radius: 8px;
-  --nr-height: 60px;
+  --nr-height: 52px;
+}
+
+/* On a dark background a black border would vanish, so focus turns it white. */
+.nr-signup--inline.nr-signup--dark.nr-signup {
+  --nr-focus-border: #ffffff;
 }
 
 .nr-signup--inline.nr-signup .nr-signup__row {
@@ -164,12 +170,13 @@
   border: 1.5px solid var(--nr-accent);
   border-radius: var(--nr-radius);
   overflow: hidden;
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  transition: border-color 0.2s ease;
 }
 
+/* Clicking into the field: the border simply turns from red to black. No glow. */
 .nr-signup--inline.nr-signup .nr-signup__row:focus-within {
-  box-shadow: 0 0 0 4px rgba(204, 0, 0, 0.16);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nr-accent) 20%, transparent);
+  border-color: var(--nr-focus-border);
+  box-shadow: none;
 }
 
 .nr-signup--inline.nr-signup .nr-signup__row:has(input[aria-invalid="true"]) {
@@ -180,8 +187,8 @@
 .nr-signup--inline.nr-signup.nr-signup input.nr-signup__input:focus {
   flex: 1 1 auto;
   height: calc(var(--nr-height) - 3px);
-  padding: 0 20px;
-  font-size: 18px;
+  padding: 0 18px;
+  font-size: 16px; /* smallest size that stops iOS zooming in on focus */
   color: var(--nr-field-ink);
   background: transparent;
   border: 0;
@@ -197,8 +204,8 @@
   flex: 0 0 auto;
   height: calc(var(--nr-height) - 3px);
   min-width: 0;
-  padding: 0 24px;
-  font-size: 19px;
+  padding: 0 22px;
+  font-size: 15px;
   font-weight: 500;
   letter-spacing: 0;
   /* Salient forces button[type=submit] { border-radius: 4px !important }; the
@@ -211,11 +218,9 @@
   .nr-signup--inline.nr-signup.nr-signup input.nr-signup__input,
   .nr-signup--inline.nr-signup.nr-signup input.nr-signup__input:focus {
     padding: 0 14px;
-    font-size: 16px;
   }
   .nr-signup--inline.nr-signup.nr-signup button.nr-signup__button {
     padding: 0 16px;
-    font-size: 17px;
   }
 }
 
