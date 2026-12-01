@@ -129,7 +129,7 @@
   color: var(--nr-accent-ink);
   background: var(--nr-accent);
   border: 0;
-  border-radius: var(--nr-radius);
+  border-radius: var(--nr-radius) !important;
   box-shadow: none;
   transform: none;
   cursor: pointer;
@@ -201,7 +201,10 @@
   font-size: 19px;
   font-weight: 500;
   letter-spacing: 0;
-  border-radius: 0;
+  /* Salient forces button[type=submit] { border-radius: 4px !important }; the
+     button must be square so it joins the white field seamlessly. The box's
+     own rounded corners (overflow: hidden) round its right side. */
+  border-radius: 0 !important;
 }
 
 @media (max-width: 380px) {
