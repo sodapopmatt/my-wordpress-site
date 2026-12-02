@@ -62,7 +62,6 @@
 		btn.textContent = window.NNREventsFrontend.loadingText;
 
 		fetchEvents( {
-			nonce: btn.dataset.nonce,
 			offset: btn.dataset.offset,
 			limit: btn.dataset.limit,
 			category: btn.dataset.category,
@@ -126,7 +125,6 @@
 		grid.classList.add( 'is-loading' );
 
 		fetchEvents( {
-			nonce: loadMoreBtn.dataset.nonce,
 			offset: 0,
 			limit: loadMoreBtn.dataset.limit,
 			category: category,

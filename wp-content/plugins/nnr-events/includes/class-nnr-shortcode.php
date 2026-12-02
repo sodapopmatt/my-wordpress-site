@@ -6,12 +6,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class NNR_Shortcode {
 
 	const AJAX_ACTION = 'nnr_load_more_events';
-	const NONCE_ACTION = 'nnr_load_more';
 
 	/**
 	 * Max seconds a full-page cache may serve a page with a listing on it.
-	 * Which events show, their "Ongoing" badges and the load-more nonce
-	 * all depend on the current time, so a page cached for the default
+	 * Which events show and their "Ongoing" badges both
+	 * depend on the current time, so a page cached for the default
 	 * week would show ended events and stale badges.
 	 */
 	const PAGE_CACHE_TTL = 900;
@@ -164,7 +163,6 @@ class NNR_Shortcode {
 					data-layout="<?php echo esc_attr( $atts['layout'] ); ?>"
 					data-image="<?php echo esc_attr( $atts['image'] ); ?>"
 					data-color="<?php echo esc_attr( $atts['color'] ); ?>"
-					data-nonce="<?php echo esc_attr( wp_create_nonce( self::NONCE_ACTION ) ); ?>"
 					<?php echo $has_more ? '' : 'hidden'; ?>
 				>
 					<?php esc_html_e( 'Load More', 'nnr-events' ); ?>
@@ -239,7 +237,9 @@ class NNR_Shortcode {
 	}
 
 	public function ajax_load_more() {
-		check_ajax_referer( self::NONCE_ACTION, 'nonce' );
+		// No nonce: this only reads public listings, and a nonce baked into a
+		// cached page fails for visitors whose cookies differ from the one it
+		// was cached for (e.g. the Gmail in-app browser), breaking the filter.
 
 		$atts = $this->normalize_atts(
 			array(
