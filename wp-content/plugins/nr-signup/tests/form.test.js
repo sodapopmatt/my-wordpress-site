@@ -263,6 +263,18 @@ test('Mistyped domains: instant "invalid email", nothing sent', async () => {
   }
 });
 
+test('1.1.9 email rules: g.mail.com and friends rejected instantly; real domains pass', async () => {
+  const p = page({ responses: [{ status: 200, body: { ok: true } }] });
+  await p.submit('wjdnjhef@g.mail.com');
+  check(p.calls.fetch.length === 0 && p.state() === 'error' && p.status() === 'Please enter a valid email address.', 'g.mail.com → invalid, nothing sent');
+  for (const bad of ['reader@g.mail.com', 'reader@hot.mail.com', 'reader@ya.hoo.com', 'reader@out.look.com', 'reader@y.mail.com', 'reader@gmailcom.com', 'reader@gmail.net', 'reader@gmail.com.com', 'reader@yahoo.com.net', 'reader@hotmail.net', 'reader@icloud.net', 'reader@earthlink.com', 'reader@earthlink.bet', 'reader@sbcglobal.com', 'reader@sbcglobal.netl.net', 'reader@pacbell.com', 'reader@live.co', 'reader@sncglobal.net', 'reader@earthink.net', 'reader@earthlin.net', 'reader@comccast.net', 'reader@chartet.net', 'reader@gmsil.com', 'reader@gamil.com', 'reader@yhaoo.com', 'reader@hotmaill.com', 'reader@iclound.com', 'reader@verizn.net', 'reader@roadruner.com', 'reader@bellsouht.net', 'reader@site.com.com', 'reader@gmail.cpm', 'reader@gmail.coml', 'reader@gmail..com', 'reader@gmail,com', 'reader@gmail.com.', 'reader@gm_ail.com', 'a..b@gmail.com', '.a@gmail.com', 'a.@gmail.com']) {
+    check(p.w.NRSignup._isValidEmail(bad) === false, bad + ' → invalid');
+  }
+  for (const good of ['reader@mail.com', 'reader@email.com', 'reader@gmx.com', 'reader@proton.me', 'reader@pm.me', 'reader@fastmail.com', 'reader@zoho.com', 'reader@att.com', 'reader@att.net', 'reader@verizon.com', 'reader@comcast.com', 'reader@charter.com', 'reader@cox.net', 'reader@mac.com', 'reader@live.com', 'reader@live.co.uk', 'reader@msn.com', 'reader@aim.com', 'reader@yahoo.com.mx', 'reader@yahoo.co.jp', 'reader@hotmail.co.uk', 'reader@outlook.fr', 'reader@aol.co.uk', 'reader@googlemail.com', 'reader@protonmail.ch', 'reader@frontiernet.net', 'reader@netzero.net', 'reader@juno.com', 'reader@cityofpasadena.net', 'reader@mail.dreamthink.ai', 'reader@srv1.mail-tester.com', 'reader@privaterelay.appleid.com', 'reader@duck.com', 'reader@carter.com', 'reader@pcloud.com', 'reader@frontiers.org', 'reader@socal.rr.com', 'reader@g.ucla.edu', 'reader@ix.netcom.com']) {
+    check(p.w.NRSignup._isValidEmail(good) === true, good + ' → valid');
+  }
+});
+
 test('No fetch support: plain HTML form left alone', async () => {
   const p = page({ fetch: false });
   check(p.$('.nr-signup__form').noValidate === false, 'form not taken over');

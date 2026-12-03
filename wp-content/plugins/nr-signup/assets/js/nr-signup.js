@@ -17,7 +17,7 @@
   var RETRY_DELAY = 1500;
   var TURNSTILE_WAIT = 4000;
 
-  // Mistyped domains (gmai.com, yahoo.con, ...), sent by the server so both check the same way.
+  // Email rules (mistyped domains like gmai.com, g.mail.com, yahoo.con), sent by the server so both check the same way.
   var rules = cfg.emailRules || {};
 
   var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
@@ -35,23 +35,92 @@
     return Array.isArray(list) && list.indexOf(value) !== -1;
   }
 
+  /** Typing distance: letters added, dropped, changed or swapped. Mirrors NR_Signup_Context::edit_distance(). */
+  function editDistance(a, b, max) {
+    var d = [];
+    var i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var rowMin = Infinity;
+      for (j = 1; j <= b.length; j++) {
+        var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        var v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) {
+          v = Math.min(v, d[i - 2][j - 2] + 1);
+        }
+        d[i][j] = v;
+        if (v < rowMin) rowMin = v;
+      }
+      if (rowMin > max) return max + 1;
+    }
+    return d[a.length][b.length];
+  }
+
+  function endings() {
+    return rules.endings || {};
+  }
+
+  function isProvider(name) {
+    return Object.prototype.hasOwnProperty.call(endings(), name);
+  }
+
+  function endingOk(allowed, rest) {
+    if (Array.isArray(allowed)) return has(allowed, rest);
+    if (rest === 'com' || /^(?:co|com)\.[a-z]{2}$/.test(rest)) return true;
+    return /^[a-z]{2}$/.test(rest) && !has(rules.providerBadTlds, rest);
+  }
+
+  function nearProvider(name) {
+    if (has(rules.realNames, name) || has(rules.providers, name)) return false;
+    var names = Object.keys(endings());
+    for (var k = 0; k < names.length; k++) {
+      var p = names[k];
+      if (p.length < 5 || name === p) continue;
+      var max = p.length >= 9 ? 2 : 1;
+      if (Math.abs(name.length - p.length) <= max && editDistance(name, p, max) <= max) return true;
+    }
+    return false;
+  }
+
   /** Mirrors NR_Signup_Context::valid_email_domain(). */
   function validDomain(domain) {
-    var labels = domain.toLowerCase().split('.');
-    if (labels.length < 2) return false;
+    domain = domain.toLowerCase();
+    var labels = domain.split('.');
+    var count = labels.length;
+    if (count < 2 || domain.length > 253) return false;
+    for (var i = 0; i < count; i++) {
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(labels[i])) return false;
+    }
     var name = labels[0];
-    var tld = labels[labels.length - 1];
+    var tld = labels[count - 1];
+    var rest = labels.slice(1).join('.');
+
     if (!/^[a-z]{2,}$/.test(tld) || has(rules.fakeTlds, tld)) return false;
+    var generic = ['com', 'net', 'org', 'edu'];
+    if (count >= 3 && has(generic, labels[count - 2]) && has(generic, tld)) return false;
     if (has(rules.typoNames, name)) return false;
-    var oneTld = rules.oneTld || {};
-    if (Object.prototype.hasOwnProperty.call(oneTld, name) && domain.toLowerCase() !== name + '.' + oneTld[name]) return false;
-    if (labels.length === 2 && has(rules.providers, name) && has(rules.providerBadTlds, tld)) return false;
+    if (isProvider(name)) return endingOk(endings()[name], rest);
+    if (has(rules.providers, name) || has(rules.realNames, name)) {
+      return !(count === 2 && has(rules.providerBadTlds, tld));
+    }
+    var m = /^(.+)(com|net)$/.exec(name);
+    if (m && isProvider(m[1])) return false;
+    if (nearProvider(name)) return false;
+    for (var n = 2; n <= Math.min(3, count - 1); n++) {
+      var joined = labels.slice(0, n).join('');
+      if (isProvider(joined) || nearProvider(joined)) return false;
+    }
     return true;
   }
 
   function isValidEmail(value) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) || value.length > 191) return false;
-    return validDomain(value.slice(value.lastIndexOf('@') + 1));
+    var at = value.lastIndexOf('@');
+    var local = value.slice(0, at);
+    // Same characters the server (filter_var) allows; no dot at the start or end, no "..".
+    if (!/^[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]+$/.test(local) || /^\.|\.$|\.\./.test(local) || local.length > 64) return false;
+    return validDomain(value.slice(at + 1));
   }
 
   function readCookie(name) {

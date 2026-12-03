@@ -198,6 +198,18 @@ test('Signups list: status and period both filter the SQL', function () {
     unset($GLOBALS['wpdb']);
 });
 
+test('1.1.9 email rules: misplaced dots, near-misses, wrong endings; real domains still pass', function () {
+    foreach (['a@g.mail.com', 'a@hot.mail.com', 'a@ya.hoo.com', 'a@out.look.com', 'a@y.mail.com', 'a@gmailcom.com', 'a@gmail.net', 'a@gmail.com.com', 'a@yahoo.com.net', 'a@hotmail.net', 'a@icloud.net', 'a@earthlink.com', 'a@earthlink.bet', 'a@sbcglobal.com', 'a@sbcglobal.netl.net', 'a@pacbell.com', 'a@live.co', 'a@sncglobal.net', 'a@earthink.net', 'a@earthlin.net', 'a@comccast.net', 'a@chartet.net', 'a@gmsil.com', 'a@gamil.com', 'a@yhaoo.com', 'a@hotmaill.com', 'a@iclound.com', 'a@verizn.net', 'a@roadruner.com', 'a@bellsouht.net', 'a@site.com.com', 'a@gmail.cpm', 'a@gmail.coml', 'a@gmail..com', 'a@gmail,com', 'a@gmail.com.', 'a@gm_ail.com',
+              'a@wjdnjhef@g.mail.com', 'a..b@gmail.com', '.a@gmail.com', 'a.@gmail.com'] as $bad) {
+        eq(NR_Signup_Context::normalize_email($bad), '', "$bad rejected");
+    }
+    foreach (['a@mail.com', 'a@email.com', 'a@gmx.com', 'a@proton.me', 'a@pm.me', 'a@fastmail.com', 'a@zoho.com', 'a@att.com', 'a@att.net', 'a@verizon.com', 'a@comcast.com', 'a@charter.com', 'a@cox.net', 'a@mac.com', 'a@live.com', 'a@live.co.uk', 'a@msn.com', 'a@aim.com', 'a@yahoo.com.mx', 'a@yahoo.co.jp', 'a@hotmail.co.uk', 'a@outlook.fr', 'a@aol.co.uk', 'a@googlemail.com', 'a@protonmail.ch', 'a@frontiernet.net', 'a@netzero.net', 'a@juno.com', 'a@cityofpasadena.net', 'a@mail.dreamthink.ai', 'a@srv1.mail-tester.com', 'a@privaterelay.appleid.com', 'a@duck.com', 'a@carter.com', 'a@pcloud.com', 'a@frontiers.org', 'a@socal.rr.com', 'a@g.ucla.edu', 'a@ix.netcom.com'] as $good) {
+        eq(NR_Signup_Context::normalize_email($good), $good, "$good accepted");
+    }
+    eq(NR_Signup_Context::edit_distance('gmial', 'gmail'), 1, 'swapped letters = 1');
+    eq(NR_Signup_Context::edit_distance('sncglobal', 'sbcglobal'), 1, 'one wrong letter = 1');
+});
+
 test('Mistyped email domains are rejected by the server too', function () {
     foreach (['a@gmai.com', 'a@gmial.com', 'a@gmail.co', 'a@gmail.con', 'a@gmail.co.uk', 'a@yahoo.co', 'a@hotmial.com', 'a@icloud.cm',
               'a@example.cmo', 'a@comcast.met', 'a@gmail.c', 'a@outlok.com', 'a@localhost', 'a@site.c0m'] as $bad) {

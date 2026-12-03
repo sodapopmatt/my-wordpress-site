@@ -9,6 +9,10 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
    Without JavaScript, or if the script is delayed, it posts to `admin-post.php` and the page reloads with the result.
 2. The server checks the email, the honeypot, Cloudflare Turnstile (optional) and an
    8-per-10-minutes-per-IP rate limit. It then saves the signup **before calling anything external**.
+   The email check runs in the browser first (instant, nothing sent) and again on the server, with the same
+   rules: broken format, misplaced dots (`g.mail.com`), near-misses of known providers (`gmial.com`,
+   `sncglobal.net`, `earthink.net`) and wrong endings (`gmail.net`, `earthlink.com`, `gmail.com.com`).
+   The rules live in `NR_Signup_Context` (`EMAIL_ENDINGS`, `EMAIL_REAL_NAMES`, ...).
 3. Beehiiv lookup (`/subscriptions/by_email`) → subscribe → classify:
    `new` · `reactivated` (was unsubscribed) · `existing` · `unknown`.
 4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`

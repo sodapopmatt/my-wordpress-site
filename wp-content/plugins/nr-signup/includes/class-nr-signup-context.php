@@ -31,18 +31,32 @@ class NR_Signup_Context {
     /** Endings that are not real (".con", ".cmo", ...): invalid for any domain. */
     const EMAIL_FAKE_TLDS = [
         'con', 'cmo', 'ocm', 'vom', 'xom', 'cim', 'comm', 'coom', 'cpm', 'cok', 'cmm', 'comn', 'clm', 'ccom', 'coim',
-        'ner', 'nte', 'nett', 'met', 'ogr', 'orh', 'prg',
+        'coml', 'comk', 'comj', 'cpom', 'cxom', 'vcom', 'conm', 'colm', 'cpmm', 'ner', 'nte', 'nett', 'met', 'nt', 'ent',
+        'nrt', 'neet', 'ogr', 'orh', 'prg', 'orgg', 'eud', 'eduu', 'gvo', 'ogv',
     ];
 
-    /** Providers that only use one ending: gmail.co, gmail.cm, icloud.co ... are invalid. */
-    const EMAIL_ONE_TLD = ['gmail' => 'com', 'googlemail' => 'com', 'icloud' => 'com'];
-
-    /** Big providers where name + one of EMAIL_PROVIDER_BAD_TLDS (yahoo.co, hotmail.cm) is a typo. */
-    const EMAIL_PROVIDERS = [
-        'yahoo', 'ymail', 'rocketmail', 'hotmail', 'outlook', 'live', 'msn', 'aol', 'comcast', 'sbcglobal',
-        'att', 'verizon', 'charter', 'cox', 'earthlink', 'me', 'mac',
+    /**
+     * Providers and the endings they really use. "intl" = .com, a country (.fr) or .co.uk / .com.hk style.
+     * Anything else after the name is a typo: gmail.net, gmail.com.com, earthlink.bet, sbcglobal.netl.net.
+     */
+    const EMAIL_ENDINGS = [
+        'gmail' => ['com'], 'googlemail' => ['com'], 'icloud' => ['com'], 'ymail' => ['com'], 'rocketmail' => ['com'],
+        'yahoo' => 'intl', 'hotmail' => 'intl', 'outlook' => 'intl', 'aol' => 'intl', 'msn' => ['com'],
+        'sbcglobal' => ['net'], 'earthlink' => ['net'], 'pacbell' => ['net'], 'bellsouth' => ['net'], 'optonline' => ['net'],
+        'prodigy' => ['net'], 'windstream' => ['net'], 'centurylink' => ['net'], 'comcast' => ['net', 'com'],
+        'verizon' => ['net', 'com'], 'charter' => ['net', 'com'], 'netzero' => ['net', 'com'], 'netscape' => ['net', 'com'],
+        'roadrunner' => ['com'], 'mindspring' => ['com'], 'frontier' => ['com'], 'frontiernet' => ['net'], 'juno' => ['com'],
+        'protonmail' => ['com', 'ch'],
     ];
-    const EMAIL_PROVIDER_BAD_TLDS = ['co', 'cm', 'om'];
+
+    /** Short or common names (also used as company subdomains): only name + a bad ending (live.co, me.cm) is checked. */
+    const EMAIL_PROVIDERS = ['live', 'me', 'mac', 'att', 'cox', 'aim', 'mail', 'email', 'gmx'];
+    const EMAIL_PROVIDER_BAD_TLDS = ['co', 'cm', 'om', 'ne'];
+
+    /** Real names that are one letter from a provider (mail.com vs gmail.com): never treated as typos. */
+    const EMAIL_REAL_NAMES = ['mail', 'email', 'gmx', 'cloud', 'inbox', 'zoho', 'fastmail', 'hushmail', 'yandex', 'proton', 'pcloud',
+        'carter', 'chapter', 'frontiers',
+    ];
 
     /**
      * @return array{email:string, ip:string, user_agent:string, geo:array, fbp:string, fbc:string,
@@ -142,29 +156,118 @@ class NR_Signup_Context {
         return $email;
     }
 
-    /** A real-looking domain: has a dot, a letters-only ending, and isn't a known typo. Mirrors validDomain() in nr-signup.js. */
+    /**
+     * A real-looking domain, not a typo of a known provider. Mirrors validDomain() in nr-signup.js:
+     * keep the two in step (tests/form.test.js runs both over the same addresses).
+     */
     public static function valid_email_domain(string $domain): bool {
         $domain = strtolower($domain);
         $labels = explode('.', $domain);
-        if (count($labels) < 2) {
+        $count  = count($labels);
+        if ($count < 2 || strlen($domain) > 253) {
             return false; // filter_var accepts "a@localhost"
         }
+        foreach ($labels as $label) {
+            if (!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/', $label)) {
+                return false; // empty (gmail..com, trailing dot), comma, underscore ...
+            }
+        }
         $name = $labels[0];
-        $tld  = end($labels);
+        $tld  = $labels[$count - 1];
+        $rest = implode('.', array_slice($labels, 1));
 
         if (!preg_match('/^[a-z]{2,}$/', $tld) || in_array($tld, self::EMAIL_FAKE_TLDS, true)) {
+            return false;
+        }
+        // Doubled ending: x.com.com, x.com.net
+        $generic = ['com', 'net', 'org', 'edu'];
+        if ($count >= 3 && in_array($labels[$count - 2], $generic, true) && in_array($tld, $generic, true)) {
             return false;
         }
         if (in_array($name, self::EMAIL_TYPO_NAMES, true)) {
             return false;
         }
-        if (isset(self::EMAIL_ONE_TLD[$name]) && $domain !== $name . '.' . self::EMAIL_ONE_TLD[$name]) {
+        // Known provider: only its real endings.
+        if (isset(self::EMAIL_ENDINGS[$name])) {
+            return self::provider_ending_ok(self::EMAIL_ENDINGS[$name], $rest);
+        }
+        if (in_array($name, self::EMAIL_PROVIDERS, true) || in_array($name, self::EMAIL_REAL_NAMES, true)) {
+            return !($count === 2 && in_array($tld, self::EMAIL_PROVIDER_BAD_TLDS, true));
+        }
+        // gmailcom.com, yahoonet.com
+        if (preg_match('/^(.+)(com|net)$/', $name, $m) && isset(self::EMAIL_ENDINGS[$m[1]])) {
             return false;
         }
-        if (count($labels) === 2 && in_array($name, self::EMAIL_PROVIDERS, true) && in_array($tld, self::EMAIL_PROVIDER_BAD_TLDS, true)) {
+        // Near-miss: gmial, sncglobal, earthink, chartet ...
+        if (self::near_provider($name)) {
             return false;
+        }
+        // Dots in the wrong place: g.mail.com, hot.mail.com, out.look.com
+        for ($i = 2; $i <= min(3, $count - 1); $i++) {
+            $joined = implode('', array_slice($labels, 0, $i));
+            if (isset(self::EMAIL_ENDINGS[$joined]) || self::near_provider($joined)) {
+                return false;
+            }
         }
         return true;
+    }
+
+    /** @param string[]|string $endings */
+    private static function provider_ending_ok($endings, string $rest): bool {
+        if (is_array($endings)) {
+            return in_array($rest, $endings, true);
+        }
+        if ($rest === 'com' || preg_match('/^(?:co|com)\.[a-z]{2}$/', $rest)) {
+            return true;
+        }
+        return (bool) preg_match('/^[a-z]{2}$/', $rest) && !in_array($rest, self::EMAIL_PROVIDER_BAD_TLDS, true);
+    }
+
+    /** One letter off a provider name (two for long names like sbcglobal): a typo. */
+    private static function near_provider(string $name): bool {
+        if (in_array($name, self::EMAIL_REAL_NAMES, true) || in_array($name, self::EMAIL_PROVIDERS, true)) {
+            return false;
+        }
+        foreach (array_keys(self::EMAIL_ENDINGS) as $provider) {
+            $len = strlen($provider);
+            if ($len < 5 || $name === $provider) {
+                continue;
+            }
+            $max = $len >= 9 ? 2 : 1;
+            if (abs(strlen($name) - $len) <= $max && self::edit_distance($name, $provider, $max) <= $max) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Typing distance: letters added, dropped, changed or swapped (gmial = 1). Stops early past $max. */
+    public static function edit_distance(string $a, string $b, int $max = 99): int {
+        $la = strlen($a);
+        $lb = strlen($b);
+        $d  = [];
+        for ($i = 0; $i <= $la; $i++) {
+            $d[$i] = [$i];
+        }
+        for ($j = 0; $j <= $lb; $j++) {
+            $d[0][$j] = $j;
+        }
+        for ($i = 1; $i <= $la; $i++) {
+            $row_min = PHP_INT_MAX;
+            for ($j = 1; $j <= $lb; $j++) {
+                $cost = $a[$i - 1] === $b[$j - 1] ? 0 : 1;
+                $v = min($d[$i - 1][$j] + 1, $d[$i][$j - 1] + 1, $d[$i - 1][$j - 1] + $cost);
+                if ($i > 1 && $j > 1 && $a[$i - 1] === $b[$j - 2] && $a[$i - 2] === $b[$j - 1]) {
+                    $v = min($v, $d[$i - 2][$j - 2] + 1);
+                }
+                $d[$i][$j] = $v;
+                $row_min = min($row_min, $v);
+            }
+            if ($row_min > $max) {
+                return $max + 1;
+            }
+        }
+        return $d[$la][$lb];
     }
 
     /** The same rules, for the browser. */
@@ -172,9 +275,10 @@ class NR_Signup_Context {
         return [
             'typoNames'       => self::EMAIL_TYPO_NAMES,
             'fakeTlds'        => self::EMAIL_FAKE_TLDS,
-            'oneTld'          => self::EMAIL_ONE_TLD,
+            'endings'         => self::EMAIL_ENDINGS,
             'providers'       => self::EMAIL_PROVIDERS,
             'providerBadTlds' => self::EMAIL_PROVIDER_BAD_TLDS,
+            'realNames'       => self::EMAIL_REAL_NAMES,
         ];
     }
 
