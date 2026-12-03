@@ -67,13 +67,13 @@
   margin: 0 0 2px;
 }
 
-/* Last 7 days */
+/* Metric tiles */
 .nr-signups .nr-tiles {
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin: 20px 0;
+  margin: 36px 0 20px;
 }
 
 .nr-signups .nr-tile {
@@ -99,10 +99,21 @@
 
 .nr-signups .nr-tiles__period {
   position: absolute;
-  top: -18px;
-  right: 2px;
+  top: -30px;
+  right: 0;
+  margin: 0;
+}
+
+.nr-signups .nr-tiles__period select {
+  min-height: 26px;
+  padding: 0 24px 0 8px;
   font-size: 12px;
-  color: #757575;
+  line-height: 24px;
+  color: #50575e;
+  border-color: #dcdcde;
+  border-radius: 4px;
+  background-position: right 4px top 55%;
+  background-size: 14px;
 }
 
 /* Table card */

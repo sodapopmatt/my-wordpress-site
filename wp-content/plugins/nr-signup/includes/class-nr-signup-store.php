@@ -218,15 +218,16 @@ class NR_Signup_Store {
     }
 
     /** Counts by status and by CAPI status since a date, for the dashboard summary. */
-    public function summary_since(string $since_gmt): array {
+    /** Counts by status for signups created in [$since_gmt, $until_gmt). '' = no limit. */
+    public function summary_since(string $since_gmt, string $until_gmt = ''): array {
         global $wpdb;
         $table = self::table();
-        $by_status = $wpdb->get_results($wpdb->prepare(
-            "SELECT status AS k, COUNT(*) AS n FROM {$table} WHERE created_at >= %s GROUP BY status", $since_gmt
-        ), ARRAY_A) ?: [];
-        $by_capi = $wpdb->get_results($wpdb->prepare(
-            "SELECT capi_status AS k, COUNT(*) AS n FROM {$table} WHERE created_at >= %s GROUP BY capi_status", $since_gmt
-        ), ARRAY_A) ?: [];
+        $where = $wpdb->prepare('created_at >= %s', $since_gmt !== '' ? $since_gmt : '0000-00-00 00:00:00');
+        if ($until_gmt !== '') {
+            $where .= $wpdb->prepare(' AND created_at < %s', $until_gmt);
+        }
+        $by_status = $wpdb->get_results("SELECT status AS k, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY status", ARRAY_A) ?: []; // phpcs:ignore -- $where is prepared above
+        $by_capi   = $wpdb->get_results("SELECT capi_status AS k, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY capi_status", ARRAY_A) ?: []; // phpcs:ignore
 
         $out = ['status' => [], 'capi' => []];
         foreach ($by_status as $r) {

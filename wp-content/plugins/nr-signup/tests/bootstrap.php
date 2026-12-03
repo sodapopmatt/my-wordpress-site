@@ -135,6 +135,7 @@ function esc_attr($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function wp_parse_url($u, $c = -1) { return parse_url($u, $c); }
 function remove_query_arg($key, $url = false) { $url = $url === false ? ($_SERVER["REQUEST_URI"] ?? "/") : $url; $p = explode("?", $url, 2); if (count($p) < 2) return $url; parse_str($p[1], $q); foreach ((array) $key as $k) unset($q[$k]); return $p[0] . ($q ? "?" . http_build_query($q) : ""); }
+if (!function_exists("wp_timezone")) { function wp_timezone() { return new DateTimeZone($GLOBALS["T"]["timezone"] ?? "America/Los_Angeles"); } }
 function home_url($p = '') { return 'https://www.newsnroses.com' . $p; }
 function admin_url($p = '') { return 'https://www.newsnroses.com/wp-admin/' . $p; }
 function rest_url($p = '') { return 'https://www.newsnroses.com/wp-json/' . $p; }
@@ -161,7 +162,7 @@ function wp_localize_script(...$a) {}
 $dir = dirname(__DIR__) . '/includes/';
 foreach ([
     'settings', 'store', 'context', 'attribution', 'turnstile', 'beehiiv', 'meta',
-    'queue', 'processor', 'rest', 'form', 'admin-api', 'plugin',
+    'queue', 'processor', 'rest', 'form', 'admin-api', 'admin', 'plugin',
 ] as $f) {
     require_once $dir . "class-nr-signup-{$f}.php";
 }

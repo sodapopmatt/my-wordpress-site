@@ -111,6 +111,37 @@ class NR_Signup_Admin {
 
     /* ------------------------------------------------------------------ */
 
+    const PERIODS = [
+        'today'     => 'Today',
+        'yesterday' => 'Yesterday',
+        '4weeks'    => 'Last 4 weeks',
+        'total'     => 'Total',
+    ];
+
+    /**
+     * [since, until) in GMT for a period, using the site's time zone for "today".
+     * '' means no limit.
+     */
+    public static function period_range(string $period, ?int $now = null): array {
+        $now      = $now ?? time();
+        $tz       = wp_timezone();
+        $midnight = (new DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
+        $gmt      = function (DateTimeImmutable $d): string {
+            return $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        };
+
+        switch ($period) {
+            case 'yesterday':
+                return [$gmt($midnight->modify('-1 day')), $gmt($midnight)];
+            case '4weeks':
+                return [gmdate('Y-m-d H:i:s', $now - 28 * 86400), ''];
+            case 'total':
+                return ['', ''];
+            default:
+                return [$gmt($midnight), ''];
+        }
+    }
+
     public static function render() {
         if (!current_user_can('manage_options')) {
             return;
@@ -122,11 +153,16 @@ class NR_Signup_Admin {
         $per    = 50;
         $rows   = $store->recent($per, ($paged - 1) * $per, $status);
         $total  = $store->count($status);
-        $week   = $store->summary_since(gmdate('Y-m-d H:i:s', time() - 7 * 86400));
-        $latest = $store->recent(1);
+        $period = isset($_GET['period']) ? sanitize_key(wp_unslash($_GET['period'])) : 'today';
+        if (!isset(self::PERIODS[$period])) {
+            $period = 'today';
+        }
+        [$since, $until] = self::period_range($period);
+        $summary = $store->summary_since($since, $until);
+        $latest  = $store->recent(1);
 
-        $s = $week['status'];
-        $c = $week['capi'];
+        $s = $summary['status'];
+        $c = $summary['capi'];
         $tiles = [
             ['New subscribers', ($s['new'] ?? 0) + ($s['reactivated'] ?? 0)],
             ['Already subscribed', $s['existing'] ?? 0],
@@ -150,14 +186,23 @@ class NR_Signup_Admin {
 
             <?php self::render_health($latest ? $latest[0] : null); ?>
 
-            <div class="nr-tiles" aria-label="Last 7 days">
+            <div class="nr-tiles" aria-label="<?php echo esc_attr(self::PERIODS[$period]); ?>">
                 <?php foreach ($tiles as [$label, $value]) : ?>
                     <div class="nr-tile">
                         <div class="nr-tile__value"><?php echo esc_html(number_format_i18n((int) $value)); ?></div>
                         <div class="nr-tile__label"><?php echo esc_html($label); ?></div>
                     </div>
                 <?php endforeach; ?>
-                <div class="nr-tiles__period">Last 7 days</div>
+                <form class="nr-tiles__period" method="get">
+                    <input type="hidden" name="page" value="<?php echo esc_attr(self::PAGE); ?>" />
+                    <?php if ($status !== '') : ?><input type="hidden" name="status" value="<?php echo esc_attr($status); ?>" /><?php endif; ?>
+                    <select name="period" aria-label="Period" onchange="this.form.submit()">
+                        <?php foreach (self::PERIODS as $key => $label) : ?>
+                            <option value="<?php echo esc_attr($key); ?>"<?php selected($period, $key); ?>><?php echo esc_html($label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <noscript><button type="submit" class="button button-small">Go</button></noscript>
+                </form>
             </div>
 
             <form class="nr-card" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" data-nr-delete-form>
@@ -168,7 +213,7 @@ class NR_Signup_Admin {
                         <?php
                         $filters = ['' => 'All', 'new' => 'New', 'reactivated' => 'Returning', 'existing' => 'Already subscribed', 'retrying' => 'Retrying', 'failed' => 'Failed'];
                         foreach ($filters as $key => $label) {
-                            $url = admin_url('admin.php?page=' . self::PAGE . ($key ? '&status=' . $key : ''));
+                            $url = admin_url('admin.php?page=' . self::PAGE . ($key ? '&status=' . $key : '') . ($period !== 'today' ? '&period=' . $period : ''));
                             printf(
                                 '<a href="%s" class="nr-filter%s"%s>%s</a>',
                                 esc_url($url),

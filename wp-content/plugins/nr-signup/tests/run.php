@@ -162,6 +162,16 @@ test('Already subscribed message: only when Beehiiv says active', function () {
     }
 });
 
+test('Signups page periods: Today / Yesterday / Last 4 weeks / Total in the site time zone', function () {
+    // 2026-12-02 10:00 in Pasadena (PST, UTC-8) = 18:00 UTC.
+    $now = strtotime('2026-12-02 18:00:00 UTC');
+    eq(NR_Signup_Admin::period_range('today', $now), ['2026-12-02 08:00:00', ''], 'today from local midnight');
+    eq(NR_Signup_Admin::period_range('yesterday', $now), ['2026-12-01 08:00:00', '2026-12-02 08:00:00'], 'yesterday = previous local day');
+    eq(NR_Signup_Admin::period_range('4weeks', $now), ['2026-11-04 18:00:00', ''], 'last 28 days');
+    eq(NR_Signup_Admin::period_range('total', $now), ['', ''], 'total = everything');
+    eq(NR_Signup_Admin::period_range('bogus', $now), ['2026-12-02 08:00:00', ''], 'unknown → today');
+});
+
 test('Previously unsubscribed (inactive) counts as a new subscriber', function () {
     configure();
     beehiiv_lookup(200, 'inactive');
