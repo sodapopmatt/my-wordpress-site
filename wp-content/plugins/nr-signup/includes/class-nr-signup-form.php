@@ -95,11 +95,11 @@ class NR_Signup_Form {
             wp_localize_script('nr-signup', 'nrSignupConfig', [
                 'restUrl'          => esc_url_raw(rest_url(NR_Signup_Rest::NS . '/signup')),
                 'turnstileSiteKey' => NR_Signup_Turnstile::configured() ? $site_key : '',
+                'emailRules'       => NR_Signup_Context::email_rules(),
                 'messages'         => [
                     'invalid' => NR_Signup_Processor::MESSAGES['invalid_email'],
                     'network' => "We couldn't reach the server. Check your connection and try again.",
                     'generic' => NR_Signup_Processor::MESSAGES['server_error'],
-                    'suggest' => 'Did you mean %s?',
                 ],
             ]);
         }
@@ -169,7 +169,6 @@ class NR_Signup_Form {
         <?php if ($site_key !== '') : ?>
             <div class="nr-signup__turnstile" data-sitekey="<?php echo esc_attr($site_key); ?>"></div>
         <?php endif; ?>
-        <p class="nr-signup__suggest" hidden></p>
         <p class="nr-signup__status<?php echo $error ? ' is-error' : ''; ?>" id="<?php echo esc_attr($uid); ?>-status" role="status" aria-live="polite"><?php echo esc_html($error); ?></p>
         <?php if ($a['fineprint'] !== '') : ?>
             <p class="nr-signup__fineprint"><?php echo esc_html($a['fineprint']); ?></p>

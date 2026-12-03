@@ -10,6 +10,8 @@ const { JSDOM } = require('jsdom');
 
 const FORM_JS = fs.readFileSync(path.join(__dirname, '../assets/js/nr-signup.js'), 'utf8');
 const ATTR_JS = fs.readFileSync(path.join(__dirname, '../assets/js/nr-attribution.js'), 'utf8');
+// The same rules the server sends (NR_Signup_Context::email_rules()).
+const EMAIL_RULES = JSON.parse(require('child_process').execFileSync('php', [path.join(__dirname, 'email-rules.php')], { encoding: 'utf8' }));
 
 const MARKUP = `
 <div class="nr-signup" data-nr-signup data-state="idle" data-location="subscribe-page" data-redirect="">
@@ -21,7 +23,6 @@ const MARKUP = `
     </div>
     <div class="nr-signup__hp"><input type="text" name="nr_website" value="" /></div>
     TURNSTILE
-    <p class="nr-signup__suggest" hidden></p>
     <p class="nr-signup__status" role="status" aria-live="polite"></p>
   </form>
   <div class="nr-signup__success" tabindex="-1" hidden><p>You're in!</p></div>
@@ -56,7 +57,8 @@ function page({ responses = [], fbq = true, fetch = true, turnstile = false, url
   w.nrSignupConfig = {
     restUrl: 'https://www.newsnroses.com/wp-json/nr/v1/signup',
     turnstileSiteKey: turnstile ? 'site-key' : '',
-    messages: { invalid: 'Please enter a valid email address.', network: 'NETWORK', generic: 'GENERIC', suggest: 'Did you mean %s?' }
+    messages: { invalid: 'Please enter a valid email address.', network: 'NETWORK', generic: 'GENERIC' },
+    emailRules: EMAIL_RULES
   };
   if (fbq) w.fbq = (...args) => calls.fbq.push(args);
   if (fetch) {
@@ -248,17 +250,17 @@ test('Pixel blocked by an ad blocker: signup still succeeds', async () => {
   check(p.state() === 'success', 'success');
 });
 
-test('Typo suggestion: gmial.com → gmail.com', async () => {
-  const p = page();
-  const input = p.$('.nr-signup__input');
-  input.value = 'reader@gmial.com';
-  input.dispatchEvent(new p.w.Event('blur'));
-  const s = p.$('.nr-signup__suggest');
-  check(s.hidden === false && s.textContent.includes('reader@gmail.com'), 'suggestion shown');
-  s.querySelector('button').click();
-  check(input.value === 'reader@gmail.com', 'click fixes the address');
-  check(s.hidden === true, 'suggestion hidden');
-  check(p.w.NRSignup._suggestion('reader@gmail.com') === '', 'no suggestion for a correct domain');
+test('Mistyped domains: instant "invalid email", nothing sent', async () => {
+  for (const bad of ['reader@gmai.com', 'reader@gmial.com', 'reader@gmail.co', 'reader@gmail.con', 'reader@yahoo.co', 'reader@hotmial.com', 'reader@icloud.cm', 'reader@example.cmo', 'reader@comcast.met', 'reader@gmail.c']) {
+    const p = page({ responses: [{ status: 200, body: { ok: true } }] });
+    await p.submit(bad);
+    check(p.calls.fetch.length === 0 && p.state() === 'error' && p.status() === 'Please enter a valid email address.', bad + ' → invalid');
+  }
+  const p = page({ responses: [{ status: 200, body: { ok: true, fire: false } }] });
+  check(!p.$('.nr-signup__suggest'), 'no "Did you mean" element');
+  for (const good of ['reader@gmail.com', 'reader@yahoo.com', 'reader@yahoo.co.uk', 'reader@hotmail.fr', 'reader@icloud.com', 'reader@me.com', 'reader@pasadena.gov', 'r@caltech.edu', 'reader@ymail.com', 'reader@mail.com']) {
+    check(p.w.NRSignup._isValidEmail(good) === true, good + ' → valid');
+  }
 });
 
 test('No fetch support: plain HTML form left alone', async () => {

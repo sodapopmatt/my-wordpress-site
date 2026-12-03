@@ -198,6 +198,23 @@ test('Signups list: status and period both filter the SQL', function () {
     unset($GLOBALS['wpdb']);
 });
 
+test('Mistyped email domains are rejected by the server too', function () {
+    foreach (['a@gmai.com', 'a@gmial.com', 'a@gmail.co', 'a@gmail.con', 'a@gmail.co.uk', 'a@yahoo.co', 'a@hotmial.com', 'a@icloud.cm',
+              'a@example.cmo', 'a@comcast.met', 'a@gmail.c', 'a@outlok.com', 'a@localhost', 'a@site.c0m'] as $bad) {
+        eq(NR_Signup_Context::normalize_email($bad), '', "$bad rejected");
+    }
+    foreach (['a@gmail.com', 'A@Gmail.COM', 'a@yahoo.com', 'a@yahoo.co.uk', 'a@hotmail.fr', 'a@icloud.com', 'a@me.com',
+              'a@pasadena.gov', 'a@caltech.edu', 'a@ymail.com', 'a@mail.com', 'a@company.co', 'a@site.om'] as $good) {
+        eq(NR_Signup_Context::normalize_email($good), strtolower($good), "$good accepted");
+    }
+
+    configure();
+    $r = NR_Signup_Processor::submit(params(['email' => 'reader@gmai.com']), server(), []);
+    eq($r['http'], 400, 'gmai.com → HTTP 400');
+    eq($r['body']['code'], 'invalid_email', 'gmai.com → invalid_email');
+    eq(count(t_calls('api.beehiiv.com')), 0, 'nothing sent to Beehiiv');
+});
+
 test('Previously unsubscribed (inactive) counts as a new subscriber', function () {
     configure();
     beehiiv_lookup(200, 'inactive');

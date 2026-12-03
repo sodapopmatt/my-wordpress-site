@@ -17,16 +17,8 @@
   var RETRY_DELAY = 1500;
   var TURNSTILE_WAIT = 4000;
 
-  var DOMAIN_TYPOS = {
-    'gmial.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com',
-    'gnail.com': 'gmail.com', 'gmaill.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com',
-    'gmail.cm': 'gmail.com', 'gmail.om': 'gmail.com', 'gmail.comm': 'gmail.com',
-    'yaho.com': 'yahoo.com', 'yahooo.com': 'yahoo.com', 'yahoo.con': 'yahoo.com', 'yahoo.co': 'yahoo.com', 'yhoo.com': 'yahoo.com',
-    'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com', 'hotmail.con': 'hotmail.com', 'hotmal.com': 'hotmail.com',
-    'outlok.com': 'outlook.com', 'outlook.con': 'outlook.com', 'outloo.com': 'outlook.com',
-    'icloud.con': 'icloud.com', 'iclod.com': 'icloud.com', 'icoud.com': 'icloud.com', 'icloud.co': 'icloud.com',
-    'aol.con': 'aol.com', 'comcast.met': 'comcast.net', 'sbcglobal.met': 'sbcglobal.net'
-  };
+  // Mistyped domains (gmai.com, yahoo.con, ...), sent by the server so both check the same way.
+  var rules = cfg.emailRules || {};
 
   var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 
@@ -39,15 +31,27 @@
   /* Helpers                                                             */
   /* ------------------------------------------------------------------ */
 
-  function isValidEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 191;
+  function has(list, value) {
+    return Array.isArray(list) && list.indexOf(value) !== -1;
   }
 
-  function suggestion(value) {
-    var at = value.lastIndexOf('@');
-    if (at < 1) return '';
-    var domain = value.slice(at + 1).toLowerCase();
-    return DOMAIN_TYPOS[domain] ? value.slice(0, at + 1) + DOMAIN_TYPOS[domain] : '';
+  /** Mirrors NR_Signup_Context::valid_email_domain(). */
+  function validDomain(domain) {
+    var labels = domain.toLowerCase().split('.');
+    if (labels.length < 2) return false;
+    var name = labels[0];
+    var tld = labels[labels.length - 1];
+    if (!/^[a-z]{2,}$/.test(tld) || has(rules.fakeTlds, tld)) return false;
+    if (has(rules.typoNames, name)) return false;
+    var oneTld = rules.oneTld || {};
+    if (Object.prototype.hasOwnProperty.call(oneTld, name) && domain.toLowerCase() !== name + '.' + oneTld[name]) return false;
+    if (labels.length === 2 && has(rules.providers, name) && has(rules.providerBadTlds, tld)) return false;
+    return true;
+  }
+
+  function isValidEmail(value) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) || value.length > 191) return false;
+    return validDomain(value.slice(value.lastIndexOf('@') + 1));
   }
 
   function readCookie(name) {
@@ -185,7 +189,6 @@
     var input = root.querySelector('.nr-signup__input');
     var button = root.querySelector('.nr-signup__button');
     var status = root.querySelector('.nr-signup__status');
-    var suggest = root.querySelector('.nr-signup__suggest');
     var success = root.querySelector('.nr-signup__success:not(.nr-signup__already)');
     var already = root.querySelector('.nr-signup__already');
     var again = root.querySelector('.nr-signup__again');
@@ -215,30 +218,6 @@
       status.textContent = '';
       status.classList.remove('is-error');
       input.removeAttribute('aria-invalid');
-    }
-
-    function showSuggestion() {
-      var s = suggestion(input.value.trim());
-      if (!s) {
-        suggest.hidden = true;
-        suggest.textContent = '';
-        return;
-      }
-      var parts = (msg.suggest || 'Did you mean %s?').split('%s');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'nr-signup__suggest-btn';
-      btn.textContent = s;
-      btn.addEventListener('click', function () {
-        input.value = s;
-        suggest.hidden = true;
-        input.focus();
-      });
-      suggest.textContent = '';
-      suggest.appendChild(document.createTextNode(parts[0] || ''));
-      suggest.appendChild(btn);
-      suggest.appendChild(document.createTextNode(parts[1] || ''));
-      suggest.hidden = false;
     }
 
     function showPanel(panel, name) {
@@ -274,7 +253,6 @@
         setState('idle');
       }
     });
-    input.addEventListener('blur', showSuggestion);
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -345,7 +323,6 @@
 
   api.init = init;
   api.initAll = initAll;
-  api._suggestion = suggestion;
   api._isValidEmail = isValidEmail;
   window.NRSignup = api;
 

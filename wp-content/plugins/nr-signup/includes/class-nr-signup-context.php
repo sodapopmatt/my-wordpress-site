@@ -12,6 +12,38 @@ class NR_Signup_Context {
 
     const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 
+    /*
+     * Mistyped email domains, treated as invalid. The browser gets the same
+     * rules (email_rules()) so it can say "invalid" instantly.
+     */
+
+    /** Misspelled provider names (the part after @), with any ending. */
+    const EMAIL_TYPO_NAMES = [
+        'gmai', 'gmial', 'gmal', 'gamil', 'gnail', 'gmaill', 'gmaul', 'gmil', 'gmali', 'gmsil', 'gmaik', 'gmao',
+        'gmaiil', 'gmaii', 'gmall', 'gmeil', 'gmajl', 'gmaol', 'gmqil', 'gmzil', 'gmwil', 'gimail', 'gmaile', 'gml',
+        'yaho', 'yahooo', 'yhoo', 'yahho', 'yaoo', 'yahpo', 'yshoo', 'yaboo', 'yajoo', 'uahoo', 'tahoo', 'yhaoo', 'yahoi',
+        'hotmial', 'hotmai', 'hotmal', 'hotmil', 'hotamil', 'hptmail', 'hotmaill', 'hotnail', 'hormail', 'hotmali', 'homail', 'htomail',
+        'outlok', 'outloo', 'outlool', 'oulook', 'outllok', 'outloook', 'outlookk', 'otlook', 'putlook',
+        'iclod', 'icoud', 'icluod', 'iclould', 'icloude', 'icload', 'iclud', 'iclooud', 'icould', 'icloid',
+        'aoll', 'comcat', 'comcst', 'comast', 'concast', 'sbcgloabl', 'sbcgobal', 'sbglobal',
+    ];
+
+    /** Endings that are not real (".con", ".cmo", ...): invalid for any domain. */
+    const EMAIL_FAKE_TLDS = [
+        'con', 'cmo', 'ocm', 'vom', 'xom', 'cim', 'comm', 'coom', 'cpm', 'cok', 'cmm', 'comn', 'clm', 'ccom', 'coim',
+        'ner', 'nte', 'nett', 'met', 'ogr', 'orh', 'prg',
+    ];
+
+    /** Providers that only use one ending: gmail.co, gmail.cm, icloud.co ... are invalid. */
+    const EMAIL_ONE_TLD = ['gmail' => 'com', 'googlemail' => 'com', 'icloud' => 'com'];
+
+    /** Big providers where name + one of EMAIL_PROVIDER_BAD_TLDS (yahoo.co, hotmail.cm) is a typo. */
+    const EMAIL_PROVIDERS = [
+        'yahoo', 'ymail', 'rocketmail', 'hotmail', 'outlook', 'live', 'msn', 'aol', 'comcast', 'sbcglobal',
+        'att', 'verizon', 'charter', 'cox', 'earthlink', 'me', 'mac',
+    ];
+    const EMAIL_PROVIDER_BAD_TLDS = ['co', 'cm', 'om'];
+
     /**
      * @return array{email:string, ip:string, user_agent:string, geo:array, fbp:string, fbc:string,
      *               visitor_id:string, source_url:string, referrer:string, location:string, utm:array}
@@ -104,12 +136,46 @@ class NR_Signup_Context {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !is_email($email)) {
             return '';
         }
-        // Require a dot in the domain (filter_var accepts "a@localhost").
-        $domain = substr(strrchr($email, '@'), 1);
-        if (strpos($domain, '.') === false) {
+        if (!self::valid_email_domain(substr(strrchr($email, '@'), 1))) {
             return '';
         }
         return $email;
+    }
+
+    /** A real-looking domain: has a dot, a letters-only ending, and isn't a known typo. Mirrors validDomain() in nr-signup.js. */
+    public static function valid_email_domain(string $domain): bool {
+        $domain = strtolower($domain);
+        $labels = explode('.', $domain);
+        if (count($labels) < 2) {
+            return false; // filter_var accepts "a@localhost"
+        }
+        $name = $labels[0];
+        $tld  = end($labels);
+
+        if (!preg_match('/^[a-z]{2,}$/', $tld) || in_array($tld, self::EMAIL_FAKE_TLDS, true)) {
+            return false;
+        }
+        if (in_array($name, self::EMAIL_TYPO_NAMES, true)) {
+            return false;
+        }
+        if (isset(self::EMAIL_ONE_TLD[$name]) && $domain !== $name . '.' . self::EMAIL_ONE_TLD[$name]) {
+            return false;
+        }
+        if (count($labels) === 2 && in_array($name, self::EMAIL_PROVIDERS, true) && in_array($tld, self::EMAIL_PROVIDER_BAD_TLDS, true)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** The same rules, for the browser. */
+    public static function email_rules(): array {
+        return [
+            'typoNames'       => self::EMAIL_TYPO_NAMES,
+            'fakeTlds'        => self::EMAIL_FAKE_TLDS,
+            'oneTld'          => self::EMAIL_ONE_TLD,
+            'providers'       => self::EMAIL_PROVIDERS,
+            'providerBadTlds' => self::EMAIL_PROVIDER_BAD_TLDS,
+        ];
     }
 
     public static function hash(string $value): string {

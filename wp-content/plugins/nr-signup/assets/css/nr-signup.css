@@ -323,32 +323,6 @@
   font-weight: 600;
 }
 
-.nr-signup.nr-signup .nr-signup__suggest {
-  margin: 8px 0 0;
-  padding: 0;
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--nr-muted);
-}
-
-.nr-signup.nr-signup .nr-signup__suggest[hidden] {
-  display: none;
-}
-
-.nr-signup.nr-signup button.nr-signup__suggest-btn {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  font: inherit;
-  font-weight: 700;
-  color: var(--nr-ink);
-  background: none;
-  border: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
 .nr-signup.nr-signup .nr-signup__fineprint {
   margin: 8px 0 0;
   padding: 0;
