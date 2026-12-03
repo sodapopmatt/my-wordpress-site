@@ -115,7 +115,7 @@ class NR_Signup_Admin {
         'today'     => 'Today',
         'yesterday' => 'Yesterday',
         '4weeks'    => 'Last 4 weeks',
-        'total'     => 'Total',
+        'total'     => 'All Time',
     ];
 
     /**
@@ -151,13 +151,13 @@ class NR_Signup_Admin {
         $status = isset($_GET['status']) ? sanitize_key(wp_unslash($_GET['status'])) : '';
         $paged  = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
         $per    = 50;
-        $rows   = $store->recent($per, ($paged - 1) * $per, $status);
-        $total  = $store->count($status);
         $period = isset($_GET['period']) ? sanitize_key(wp_unslash($_GET['period'])) : 'today';
         if (!isset(self::PERIODS[$period])) {
             $period = 'today';
         }
         [$since, $until] = self::period_range($period);
+        $rows   = $store->recent($per, ($paged - 1) * $per, $status, $since, $until);
+        $total  = $store->count($status, $since, $until);
         $summary = $store->summary_since($since, $until);
         $latest  = $store->recent(1);
 
@@ -231,7 +231,7 @@ class NR_Signup_Admin {
                 </div>
 
                 <?php if (!$rows) : ?>
-                    <p class="nr-empty">No signups yet.</p>
+                    <p class="nr-empty"><?php echo $period === 'total' ? 'No signups yet.' : 'No signups in this period.'; ?></p>
                 <?php else : ?>
                     <table class="nr-table">
                         <thead>

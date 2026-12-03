@@ -184,18 +184,30 @@ class NR_Signup_Store {
         ));
     }
 
-    public function recent(int $limit = 50, int $offset = 0, string $status = ''): array {
+    /** Newest first, optionally by status and created in [$since_gmt, $until_gmt) ('' = no limit). */
+    public function recent(int $limit = 50, int $offset = 0, string $status = '', string $since_gmt = '', string $until_gmt = ''): array {
         global $wpdb;
+        $where = self::where($status, $since_gmt, $until_gmt);
+        return $wpdb->get_results( // phpcs:ignore -- $where is prepared in where()
+            'SELECT * FROM ' . self::table() . $where . $wpdb->prepare(' ORDER BY id DESC LIMIT %d OFFSET %d', $limit, $offset),
+            ARRAY_A
+        ) ?: [];
+    }
+
+    /** WHERE clause (prepared) for status and a created_at range; '' when there are no conditions. */
+    private static function where(string $status, string $since_gmt, string $until_gmt): string {
+        global $wpdb;
+        $parts = [];
         if ($status !== '') {
-            return $wpdb->get_results($wpdb->prepare(
-                'SELECT * FROM ' . self::table() . ' WHERE status = %s ORDER BY id DESC LIMIT %d OFFSET %d',
-                $status, $limit, $offset
-            ), ARRAY_A) ?: [];
+            $parts[] = $wpdb->prepare('status = %s', $status);
         }
-        return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . self::table() . ' ORDER BY id DESC LIMIT %d OFFSET %d',
-            $limit, $offset
-        ), ARRAY_A) ?: [];
+        if ($since_gmt !== '') {
+            $parts[] = $wpdb->prepare('created_at >= %s', $since_gmt);
+        }
+        if ($until_gmt !== '') {
+            $parts[] = $wpdb->prepare('created_at < %s', $until_gmt);
+        }
+        return $parts ? ' WHERE ' . implode(' AND ', $parts) : '';
     }
 
     /** Permanently delete these signups. Returns how many were deleted. */
@@ -209,25 +221,18 @@ class NR_Signup_Store {
         return (int) $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . " WHERE id IN ($placeholders)", $ids));
     }
 
-    public function count(string $status = ''): int {
+    public function count(string $status = '', string $since_gmt = '', string $until_gmt = ''): int {
         global $wpdb;
-        if ($status !== '') {
-            return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . self::table() . ' WHERE status = %s', $status));
-        }
-        return (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . self::table());
+        return (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . self::table() . self::where($status, $since_gmt, $until_gmt)); // phpcs:ignore -- prepared in where()
     }
 
-    /** Counts by status and by CAPI status since a date, for the dashboard summary. */
-    /** Counts by status for signups created in [$since_gmt, $until_gmt). '' = no limit. */
+    /** Counts by status and by CAPI status for signups created in [$since_gmt, $until_gmt), for the metric tiles. */
     public function summary_since(string $since_gmt, string $until_gmt = ''): array {
         global $wpdb;
         $table = self::table();
-        $where = $wpdb->prepare('created_at >= %s', $since_gmt !== '' ? $since_gmt : '0000-00-00 00:00:00');
-        if ($until_gmt !== '') {
-            $where .= $wpdb->prepare(' AND created_at < %s', $until_gmt);
-        }
-        $by_status = $wpdb->get_results("SELECT status AS k, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY status", ARRAY_A) ?: []; // phpcs:ignore -- $where is prepared above
-        $by_capi   = $wpdb->get_results("SELECT capi_status AS k, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY capi_status", ARRAY_A) ?: []; // phpcs:ignore
+        $where = self::where('', $since_gmt, $until_gmt);
+        $by_status = $wpdb->get_results("SELECT status AS k, COUNT(*) AS n FROM {$table}{$where} GROUP BY status", ARRAY_A) ?: []; // phpcs:ignore -- prepared in where()
+        $by_capi   = $wpdb->get_results("SELECT capi_status AS k, COUNT(*) AS n FROM {$table}{$where} GROUP BY capi_status", ARRAY_A) ?: []; // phpcs:ignore
 
         $out = ['status' => [], 'capi' => []];
         foreach ($by_status as $r) {

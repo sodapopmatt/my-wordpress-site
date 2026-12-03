@@ -162,14 +162,40 @@ test('Already subscribed message: only when Beehiiv says active', function () {
     }
 });
 
-test('Signups page periods: Today / Yesterday / Last 4 weeks / Total in the site time zone', function () {
+test('Signups page periods: Today / Yesterday / Last 4 weeks / All Time in the site time zone', function () {
     // 2026-12-02 10:00 in Pasadena (PST, UTC-8) = 18:00 UTC.
     $now = strtotime('2026-12-02 18:00:00 UTC');
     eq(NR_Signup_Admin::period_range('today', $now), ['2026-12-02 08:00:00', ''], 'today from local midnight');
     eq(NR_Signup_Admin::period_range('yesterday', $now), ['2026-12-01 08:00:00', '2026-12-02 08:00:00'], 'yesterday = previous local day');
     eq(NR_Signup_Admin::period_range('4weeks', $now), ['2026-11-04 18:00:00', ''], 'last 28 days');
-    eq(NR_Signup_Admin::period_range('total', $now), ['', ''], 'total = everything');
+    eq(NR_Signup_Admin::period_range('total', $now), ['', ''], 'all time = everything');
     eq(NR_Signup_Admin::period_range('bogus', $now), ['2026-12-02 08:00:00', ''], 'unknown → today');
+});
+
+test('Signups list: status and period both filter the SQL', function () {
+    $GLOBALS['wpdb'] = new class {
+        public $prefix = 'wp_';
+        public $q = [];
+        public function prepare($sql, ...$args) {
+            $args = is_array($args[0] ?? null) ? $args[0] : $args;
+            return vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $sql), array_map(function ($a) { return is_int($a) ? $a : addslashes((string) $a); }, $args));
+        }
+        public function get_results($sql) { $this->q[] = $sql; return []; }
+        public function get_var($sql) { $this->q[] = $sql; return 0; }
+    };
+    $store = new NR_Signup_Store();
+    $store->recent(50, 50, 'new', '2026-12-01 08:00:00', '2026-12-02 08:00:00');
+    $store->count('new', '2026-12-01 08:00:00', '2026-12-02 08:00:00');
+    $store->recent(50, 0);
+    $store->count();
+    $store->count('', '2026-12-02 08:00:00');
+    $q = $GLOBALS['wpdb']->q;
+    eq($q[0], "SELECT * FROM wp_nr_signups WHERE status = 'new' AND created_at >= '2026-12-01 08:00:00' AND created_at < '2026-12-02 08:00:00' ORDER BY id DESC LIMIT 50 OFFSET 50", 'list: status + yesterday');
+    eq($q[1], "SELECT COUNT(*) FROM wp_nr_signups WHERE status = 'new' AND created_at >= '2026-12-01 08:00:00' AND created_at < '2026-12-02 08:00:00'", 'count: status + yesterday');
+    eq($q[2], 'SELECT * FROM wp_nr_signups ORDER BY id DESC LIMIT 50 OFFSET 0', 'list: total, no filter');
+    eq($q[3], 'SELECT COUNT(*) FROM wp_nr_signups', 'count: total');
+    eq($q[4], "SELECT COUNT(*) FROM wp_nr_signups WHERE created_at >= '2026-12-02 08:00:00'", 'count: today');
+    unset($GLOBALS['wpdb']);
 });
 
 test('Previously unsubscribed (inactive) counts as a new subscriber', function () {
