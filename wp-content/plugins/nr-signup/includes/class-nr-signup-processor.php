@@ -128,7 +128,22 @@ class NR_Signup_Processor {
         }
 
         $fire = (int) $row['fire_browser'] === 1;
-        return self::ok($fire, $fire ? (string) $row['event_id'] : '');
+        $body = self::ok($fire, $fire ? (string) $row['event_id'] : '');
+        if (self::already_subscribed($row)) {
+            $body['body']['already_subscribed'] = true;
+        }
+        return $body;
+    }
+
+    /**
+     * Show "You're already subscribed" only when Beehiiv said, before we subscribed
+     * them, that this address is active. Unconfirmed, invalid, unsubscribed or
+     * unknown addresses get the normal success message and redirect.
+     */
+    public static function already_subscribed(array $row): bool {
+        return ($row['status'] ?? '') === 'existing'
+            && ($row['prior_state'] ?? '') === 'existing'
+            && ($row['_lookup_status'] ?? '') === 'active';
     }
 
     /** Background retry for one signup (Beehiiv and/or Conversions API). */
@@ -185,7 +200,9 @@ class NR_Signup_Processor {
             // attempt may already have created the subscription, which would make
             // a fresh lookup say "existing"; the creation time decides instead.
             if ((string) $row['prior_state'] === '') {
-                $row['prior_state'] = $first ? NR_Signup_Beehiiv::lookup($row['email'])['state'] : 'unknown';
+                $lookup = $first ? NR_Signup_Beehiiv::lookup($row['email']) : ['state' => 'unknown', 'status' => ''];
+                $row['prior_state']    = $lookup['state'];
+                $row['_lookup_status'] = $lookup['status']; // this request only, not stored
             }
 
             $attempts = (int) $row['beehiiv_attempts'] + 1;

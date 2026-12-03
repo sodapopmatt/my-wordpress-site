@@ -134,6 +134,7 @@ function esc_url($u) { return htmlspecialchars((string) $u, ENT_QUOTES); }
 function esc_attr($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function wp_parse_url($u, $c = -1) { return parse_url($u, $c); }
+function remove_query_arg($key, $url = false) { $url = $url === false ? ($_SERVER["REQUEST_URI"] ?? "/") : $url; $p = explode("?", $url, 2); if (count($p) < 2) return $url; parse_str($p[1], $q); foreach ((array) $key as $k) unset($q[$k]); return $p[0] . ($q ? "?" . http_build_query($q) : ""); }
 function home_url($p = '') { return 'https://www.newsnroses.com' . $p; }
 function admin_url($p = '') { return 'https://www.newsnroses.com/wp-admin/' . $p; }
 function rest_url($p = '') { return 'https://www.newsnroses.com/wp-json/' . $p; }

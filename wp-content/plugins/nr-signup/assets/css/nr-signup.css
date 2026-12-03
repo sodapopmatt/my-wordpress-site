@@ -413,6 +413,67 @@
   color: var(--nr-muted);
 }
 
+.nr-signup.nr-signup .nr-signup__already {
+  align-items: flex-start;
+}
+
+.nr-signup.nr-signup .nr-signup__already .nr-signup__success-text {
+  color: var(--nr-ink);
+  color: color-mix(in srgb, var(--nr-ink) 82%, transparent);
+}
+
+.nr-signup.nr-signup .nr-signup__emoji {
+  flex: 0 0 auto;
+  width: 44px;
+  font-size: 38px;
+  line-height: 44px;
+  text-align: center;
+}
+
+.nr-signup.nr-signup .nr-signup__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.nr-signup.nr-signup .nr-signup__home,
+.nr-signup.nr-signup .nr-signup__again {
+  display: inline-block;
+  padding: 8px 16px;
+  border: 1.5px solid var(--nr-accent);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.nr-signup.nr-signup .nr-signup__home {
+  background: var(--nr-accent);
+  color: var(--nr-accent-ink);
+}
+
+.nr-signup.nr-signup .nr-signup__again {
+  background: transparent;
+  color: var(--nr-accent);
+}
+
+.nr-signup.nr-signup .nr-signup__home:hover,
+.nr-signup.nr-signup .nr-signup__again:hover {
+  opacity: 0.85;
+  text-decoration: none;
+}
+
+.nr-signup.nr-signup .nr-signup__home:focus-visible,
+.nr-signup.nr-signup .nr-signup__again:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+}
+
 @keyframes nr-signup-draw {
   to { stroke-dashoffset: 0; }
 }

@@ -186,7 +186,9 @@
     var button = root.querySelector('.nr-signup__button');
     var status = root.querySelector('.nr-signup__status');
     var suggest = root.querySelector('.nr-signup__suggest');
-    var success = root.querySelector('.nr-signup__success');
+    var success = root.querySelector('.nr-signup__success:not(.nr-signup__already)');
+    var already = root.querySelector('.nr-signup__already');
+    var again = root.querySelector('.nr-signup__again');
     var honeypot = root.querySelector('input[name="nr_website"]');
     if (!form || !input || !button || !cfg.restUrl || typeof window.fetch !== 'function' || typeof Promise === 'undefined') {
       return; // leave the plain HTML form working
@@ -239,11 +241,31 @@
       suggest.hidden = false;
     }
 
-    function showSuccess() {
-      setState('success');
+    function showPanel(panel, name) {
+      setState(name);
       form.hidden = true;
-      success.hidden = false;
-      try { success.focus({ preventScroll: true }); } catch (e) { success.focus(); }
+      panel.hidden = false;
+      try { panel.focus({ preventScroll: true }); } catch (e) { panel.focus(); }
+    }
+
+    function showSuccess() { showPanel(success, 'success'); }
+
+    // Back to an empty form, e.g. to try another address.
+    function showForm() {
+      if (already) already.hidden = true;
+      success.hidden = true;
+      form.hidden = false;
+      input.value = '';
+      clearError();
+      setState('idle');
+      input.focus();
+    }
+
+    if (again) {
+      again.addEventListener('click', function (event) {
+        event.preventDefault();
+        showForm();
+      });
     }
 
     input.addEventListener('input', function () {
@@ -284,6 +306,11 @@
       }).then(function (r) {
         var data = r.data || {};
         if (data.ok === true) {
+          if (data.already_subscribed === true && already) {
+            // Already on the list and receiving emails: say so, and stay on the page.
+            showPanel(already, 'already');
+            return;
+          }
           if (data.fire === true) firePixel(data.event_id);
           try {
             document.dispatchEvent(new CustomEvent('nr:signup', { detail: { location: root.getAttribute('data-location') || '', counted: data.fire === true } }));

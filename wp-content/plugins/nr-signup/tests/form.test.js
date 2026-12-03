@@ -25,6 +25,7 @@ const MARKUP = `
     <p class="nr-signup__status" role="status" aria-live="polite"></p>
   </form>
   <div class="nr-signup__success" tabindex="-1" hidden><p>You're in!</p></div>
+  <div class="nr-signup__success nr-signup__already" tabindex="-1" hidden><p>You're already subscribed!</p><a class="nr-signup__again" href="#nr-signup">Use a different email</a></div>
 </div>`;
 
 let pass = 0;
@@ -154,6 +155,32 @@ test('Existing subscriber: success shown, Pixel NOT fired', async () => {
   await p.submit('reader@example.com');
   check(p.calls.fbq.length === 0, 'no fbq call');
   check(p.state() === 'success', 'success state');
+});
+
+test('Already subscribed (active): own message, no redirect, no Pixel', async () => {
+  const p = page({ responses: [{ status: 200, body: { ok: true, fire: false, event_id: null, already_subscribed: true } }] });
+  p.$('[data-nr-signup]').setAttribute('data-redirect', 'https://www.newsnroses.com/thank-you/?email={email}');
+  const went = [];
+  p.w.NRSignup.navigate = (url) => went.push(url);
+  await p.submit('reader@example.com');
+  await tick(800);
+  check(went.length === 0, 'no redirect');
+  check(p.calls.fbq.length === 0, 'no fbq call');
+  check(p.state() === 'already', 'already state');
+  check(p.$('.nr-signup__form').hidden === true, 'form hidden');
+  check(p.$('.nr-signup__already').hidden === false, 'already-subscribed message shown');
+  check(p.$('.nr-signup__success:not(.nr-signup__already)').hidden === true, 'normal success message not shown');
+  check(p.w.document.activeElement === p.$('.nr-signup__already'), 'focus moved to the message');
+});
+
+test('Already subscribed: "Use a different email" brings back an empty form', async () => {
+  const p = page({ responses: [{ status: 200, body: { ok: true, fire: false, already_subscribed: true } }] });
+  await p.submit('reader@example.com');
+  p.$('.nr-signup__again').dispatchEvent(new p.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+  check(p.state() === 'idle', 'idle again');
+  check(p.$('.nr-signup__form').hidden === false && p.$('.nr-signup__already').hidden === true, 'form back, message hidden');
+  check(p.$('.nr-signup__input').value === '', 'field cleared');
+  check(p.w.document.activeElement === p.$('.nr-signup__input'), 'focus in the field');
 });
 
 test('Invalid email: caught before sending', async () => {

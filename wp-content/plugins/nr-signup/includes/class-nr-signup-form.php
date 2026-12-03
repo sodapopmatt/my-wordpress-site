@@ -27,6 +27,8 @@ class NR_Signup_Form {
             'fineprint'     => '',
             'success_title' => "You're in!",
             'success_text'  => 'Thanks for subscribing. Keep an eye on your inbox. The next issue is on its way.',
+            'already_title' => "Hold up... You're already subscribed!",
+            'already_text'  => "Can't find our emails? Search your inbox for News N' Roses and check your Promotions and spam folders. Move one to your inbox so the rest land there too.",
             'location'      => '',
             'layout'        => 'inline',   // inline | stacked
             'theme'         => 'light',    // light | dark
@@ -123,10 +125,11 @@ class NR_Signup_Form {
         $ink    = sanitize_hex_color(NR_Signup_Settings::get('form_button_ink'));
         $style  = ($accent ? '--nr-accent:' . $accent . ';' : '') . ($ink ? '--nr-accent-ink:' . $ink . ';' : '');
 
-        // Result of a no-JavaScript submission (?nr_signup=ok|<error code>).
+        // Result of a no-JavaScript submission (?nr_signup=ok|already|<error code>).
         $result  = isset($_GET['nr_signup']) ? sanitize_key(wp_unslash($_GET['nr_signup'])) : '';
         $success = $result === 'ok' && self::$instance_count === 1;
-        $error   = ($result !== '' && $result !== 'ok' && self::$instance_count === 1)
+        $already = $result === 'already' && self::$instance_count === 1;
+        $error   = ($result !== '' && $result !== 'ok' && $result !== 'already' && self::$instance_count === 1)
             ? (NR_Signup_Processor::MESSAGES[$result] ?? NR_Signup_Processor::MESSAGES['server_error'])
             : '';
 
@@ -137,11 +140,11 @@ class NR_Signup_Form {
         echo $style_link; // phpcs:ignore WordPress.Security.EscapeOutput -- built with esc_url above
         ?>
 <div class="nr-signup nr-signup--<?php echo esc_attr($layout); ?> nr-signup--<?php echo esc_attr($theme); ?>"<?php echo self::$instance_count === 1 ? ' id="nr-signup"' : ''; ?>
-    data-nr-signup data-state="<?php echo $success ? 'success' : 'idle'; ?>"
+    data-nr-signup data-state="<?php echo $success ? 'success' : ($already ? 'already' : 'idle'); ?>"
     data-location="<?php echo esc_attr(NR_Signup_Context::clean_slug((string) $a['location'])); ?>"
     data-redirect="<?php echo esc_attr($redirect); ?>"
     <?php echo $style ? 'style="' . esc_attr($style) . '"' : ''; ?>>
-    <form class="nr-signup__form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"<?php echo $success ? ' hidden' : ''; ?>>
+    <form class="nr-signup__form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"<?php echo ($success || $already) ? ' hidden' : ''; ?>>
         <input type="hidden" name="action" value="nr_signup" />
         <input type="hidden" name="location" value="<?php echo esc_attr(NR_Signup_Context::clean_slug((string) $a['location'])); ?>" />
         <?php if ($redirect !== '') : ?>
@@ -182,6 +185,17 @@ class NR_Signup_Form {
             <p class="nr-signup__success-text"><?php echo esc_html($a['success_text']); ?></p>
         </div>
     </div>
+    <div class="nr-signup__success nr-signup__already" tabindex="-1"<?php echo $already ? '' : ' hidden'; ?>>
+        <span class="nr-signup__emoji" aria-hidden="true">&#x1F914;</span>
+        <div>
+            <p class="nr-signup__success-title"><?php echo esc_html($a['already_title']); ?></p>
+            <p class="nr-signup__success-text"><?php echo esc_html($a['already_text']); ?></p>
+            <p class="nr-signup__links">
+                <a class="nr-signup__again" href="<?php echo esc_url(remove_query_arg('nr_signup') . '#nr-signup'); ?>">Use a different email</a>
+                <a class="nr-signup__home" href="<?php echo esc_url(home_url('/')); ?>">Explore News N' Roses!</a>
+            </p>
+        </div>
+    </div>
 </div>
         <?php
         return trim((string) ob_get_clean());
@@ -217,6 +231,8 @@ class NR_Signup_Form {
                 ['type' => 'textfield', 'heading' => 'Small print', 'param_name' => 'fineprint', 'value' => $d['fineprint']],
                 ['type' => 'textfield', 'heading' => 'Success title', 'param_name' => 'success_title', 'value' => $d['success_title']],
                 ['type' => 'textarea', 'heading' => 'Success text', 'param_name' => 'success_text', 'value' => $d['success_text']],
+                ['type' => 'textfield', 'heading' => 'Already subscribed title', 'param_name' => 'already_title', 'value' => $d['already_title']],
+                ['type' => 'textarea', 'heading' => 'Already subscribed text', 'param_name' => 'already_text', 'value' => $d['already_text']],
                 ['type' => 'textfield', 'heading' => 'Location label', 'param_name' => 'location', 'description' => 'Shows in the signup report, e.g. subscribe-page or footer.'],
                 ['type' => 'dropdown', 'heading' => 'Layout', 'param_name' => 'layout', 'value' => ['Inline (button beside field)' => 'inline', 'Stacked' => 'stacked']],
                 ['type' => 'dropdown', 'heading' => 'Background', 'param_name' => 'theme', 'value' => ['Light' => 'light', 'Dark' => 'dark']],

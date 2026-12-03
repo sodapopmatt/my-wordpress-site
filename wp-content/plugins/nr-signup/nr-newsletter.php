@@ -2,7 +2,7 @@
 /**
  * Plugin Name: NNR Signup
  * Description: News N' Roses newsletter signup form. Subscribes readers to Beehiiv and reports only genuinely new subscribers to Meta (Pixel + Conversions API, deduplicated by a server-generated event ID).
- * Version: 1.1.4
+ * Version: 1.1.5
  * Requires at least: 6.3
  * Requires PHP: 8.0
  * Author: Matthew Ramirez
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('NR_SIGNUP_VERSION', '1.1.4');
+define('NR_SIGNUP_VERSION', '1.1.5');
 define('NR_SIGNUP_FILE', __FILE__);
 define('NR_SIGNUP_DIR', plugin_dir_path(__FILE__));
 define('NR_SIGNUP_URL', plugin_dir_url(__FILE__));

@@ -14,7 +14,10 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
 4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`
    (Conversions API). Only these return `{ fire: true, event_id }`, and the browser then fires the Pixel
    with that same `event_id`. Meta merges the two events into one conversion.
-5. If Beehiiv or Meta fail, the reader still sees success. The signup retries in the background
+5. If Beehiiv said the address was already `active`, the reader sees "You're already subscribed" with tips
+   for finding the emails, and is not redirected. Any other status (unconfirmed, invalid, unsubscribed,
+   lookup failed) gets the normal success message and redirect.
+6. If Beehiiv or Meta fail, the reader still sees success. The signup retries in the background
    (1 min, 5 min, 15 min, 1 h, 4 h, 12 h) through Action Scheduler (or WP-Cron if WooCommerce is off).
    If it still fails, an alert email is sent.
 
@@ -34,7 +37,7 @@ The same email submitted twice within 60 seconds (double-click, automatic retry)
    [nr_signup location="subscribe-page"]
    ```
 
-   Options: `button`, `placeholder`, `fineprint`, `success_title`, `success_text`, `location`,
+   Options: `button`, `placeholder`, `fineprint`, `success_title`, `success_text`, `already_title`, `already_text`, `location`,
    `layout="inline|stacked"`, `theme="light|dark"`, `accent="#cc0000"`, `redirect="https://…"`.
 5. **NNR Signup → Signups** shows each signup, its result, what was sent to Meta, and a health check.
 

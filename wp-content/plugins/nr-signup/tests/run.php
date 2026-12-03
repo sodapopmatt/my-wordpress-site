@@ -132,6 +132,36 @@ test('Existing subscriber: no conversion anywhere', function () {
     eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
 });
 
+test('Already subscribed message: only when Beehiiv says active', function () {
+    configure();
+    beehiiv_lookup(200, 'active');
+    beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => time() - 86400 * 300]]));
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq($r['body']['already_subscribed'] ?? false, true, 'active → already_subscribed');
+
+    foreach (['pending', 'validating', 'invalid', 'needs_attention', 'paused'] as $status) {
+        t_reset();
+        configure();
+        beehiiv_lookup(200, $status);
+        beehiiv_create(t_resp(201, ['data' => ['status' => $status, 'created' => time() - 86400 * 300]]));
+        $r = NR_Signup_Processor::submit(params(), server(), []);
+        eq($r['body']['ok'], true, "$status → success");
+        check(!isset($r['body']['already_subscribed']), "$status → normal message, not 'already subscribed'");
+        eq(NR_Signup_Store::instance()->last()['status'], 'existing', "$status → still no Meta conversion");
+    }
+
+    // Unsubscribed, new, or a failed lookup: normal flow.
+    foreach ([[200, 'inactive'], [404, null], [500, null]] as [$code, $status]) {
+        t_reset();
+        configure();
+        beehiiv_lookup($code, $status);
+        beehiiv_create(t_resp(201, ['data' => ['status' => 'active', 'created' => time() - 86400]]));
+        meta_ok();
+        $r = NR_Signup_Processor::submit(params(), server(), []);
+        check(!isset($r['body']['already_subscribed']), 'lookup ' . $code . ' ' . ($status ?? '') . ' → normal message');
+    }
+});
+
 test('Previously unsubscribed (inactive) counts as a new subscriber', function () {
     configure();
     beehiiv_lookup(200, 'inactive');
