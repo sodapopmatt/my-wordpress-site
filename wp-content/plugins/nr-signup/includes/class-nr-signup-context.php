@@ -270,6 +270,48 @@ class NR_Signup_Context {
         return $d[$la][$lb];
     }
 
+    /**
+     * One line for the signup's Details when the bot check didn't pass: why the browser had no
+     * Turnstile ticket (sent by nr-signup.js as ts_diag) and which in-app browser it was.
+     * Diagnostic only: never used to decide anything.
+     *
+     * @param mixed $diag
+     */
+    public static function turnstile_note($diag, string $bot, string $user_agent): string {
+        $parts = [];
+        if (is_array($diag) && isset($diag['reason'])) {
+            $code = preg_replace('/[^a-z0-9_]/i', '', substr((string) ($diag['code'] ?? ''), 0, 20));
+            $why  = [
+                'not_loaded' => "Cloudflare's check never loaded (blocked or too slow)",
+                'error'      => "Cloudflare's check errored" . ($code !== '' ? " (code $code)" : ''),
+                'expired'    => "the check's ticket expired and wasn't renewed",
+                'timeout'    => 'the check loaded but gave no ticket in time',
+            ];
+            $parts[] = $why[(string) $diag['reason']] ?? 'no ticket (unknown reason)';
+        } else {
+            $parts[] = "no browser details: sent without the page's script (no-JavaScript form or a direct request)";
+        }
+
+        if (preg_match('/Instagram/i', $user_agent)) {
+            $parts[] = 'Instagram in-app browser';
+        } elseif (preg_match('/FBAN|FBAV|FB_IAB|FBIOS/i', $user_agent)) {
+            $parts[] = 'Facebook in-app browser';
+        }
+
+        if (is_array($diag) && isset($diag['reason'])) {
+            $on_page = min(86400.0, max(0.0, (float) ($diag['on_page'] ?? 0)));
+            $waited  = min(60.0, max(0.0, (float) ($diag['waited'] ?? 0)));
+            $parts[] = 'Subscribe tapped ' . self::seconds($on_page) . ' after the page opened';
+            $parts[] = 'form waited ' . self::seconds($waited);
+        }
+
+        return 'Bot check ' . preg_replace('/[^a-z_]/', '', $bot) . ': ' . implode(' · ', $parts);
+    }
+
+    private static function seconds(float $s): string {
+        return $s >= 120 ? round($s / 60) . ' min' : number_format($s, 1) . ' s';
+    }
+
     /** The same rules, for the browser. */
     public static function email_rules(): array {
         return [

@@ -72,7 +72,11 @@ function page({ responses = [], fbq = true, fetch = true, turnstile = false, url
   } else {
     w.fetch = undefined;
   }
-  if (turnstile) {
+  if (turnstile === 'error') {
+    w.turnstile = { render: (el, opts) => { setTimeout(() => opts['error-callback']('300030'), 10); return 'w1'; }, reset: () => {} };
+  } else if (turnstile === 'never') {
+    // script blocked: window.turnstile never appears
+  } else if (turnstile) {
     w.turnstile = {
       render: (el, opts) => { calls.turnstileOpts = opts; setTimeout(() => opts.callback('TS_TOKEN'), 50); return 'w1'; },
       reset: () => { calls.turnstileReset = (calls.turnstileReset || 0) + 1; }
@@ -273,6 +277,27 @@ test('1.1.9 email rules: g.mail.com and friends rejected instantly; real domains
   for (const good of ['reader@mail.com', 'reader@email.com', 'reader@gmx.com', 'reader@proton.me', 'reader@pm.me', 'reader@fastmail.com', 'reader@zoho.com', 'reader@att.com', 'reader@att.net', 'reader@verizon.com', 'reader@comcast.com', 'reader@charter.com', 'reader@cox.net', 'reader@mac.com', 'reader@live.com', 'reader@live.co.uk', 'reader@msn.com', 'reader@aim.com', 'reader@yahoo.com.mx', 'reader@yahoo.co.jp', 'reader@hotmail.co.uk', 'reader@outlook.fr', 'reader@aol.co.uk', 'reader@googlemail.com', 'reader@protonmail.ch', 'reader@frontiernet.net', 'reader@netzero.net', 'reader@juno.com', 'reader@cityofpasadena.net', 'reader@mail.dreamthink.ai', 'reader@srv1.mail-tester.com', 'reader@privaterelay.appleid.com', 'reader@duck.com', 'reader@carter.com', 'reader@pcloud.com', 'reader@frontiers.org', 'reader@socal.rr.com', 'reader@g.ucla.edu', 'reader@ix.netcom.com']) {
     check(p.w.NRSignup._isValidEmail(good) === true, good + ' → valid');
   }
+});
+
+test('Turnstile diagnostic: why there was no ticket is sent along', async () => {
+  let p = page({ turnstile: true, responses: [{ status: 200, body: { ok: true, fire: true, event_id: 'e' } }] });
+  await tick(80);
+  await p.submit('reader@example.com');
+  await tick(50);
+  check(p.calls.fetch[0].body.turnstile_token === 'TS_TOKEN' && p.calls.fetch[0].body.ts_diag === null, 'ticket present → no diagnostic');
+
+  p = page({ turnstile: 'error', responses: [{ status: 200, body: { ok: true, fire: false } }] });
+  await tick(30);
+  await p.submit('reader@example.com');
+  await tick(50);
+  const d = p.calls.fetch[0].body.ts_diag;
+  check(d && d.reason === 'error' && d.code === '300030' && typeof d.on_page === 'number', 'widget error → reason + code + timing');
+
+  p = page({ turnstile: 'never', responses: [{ status: 200, body: { ok: true, fire: false } }] });
+  await p.submit('reader@example.com');
+  await tick(4300);
+  const n = p.calls.fetch[0] && p.calls.fetch[0].body.ts_diag;
+  check(n && n.reason === 'not_loaded' && n.waited >= 4, 'script never loaded → not_loaded after the 4 s wait');
 });
 
 test('No fetch support: plain HTML form left alone', async () => {

@@ -210,12 +210,14 @@
             sitekey: cfg.turnstileSiteKey,
             appearance: 'interaction-only',
             size: 'flexible',
-            callback: function (token) { state.tsToken = token; },
-            'expired-callback': function () { state.tsToken = ''; },
-            'error-callback': function () { state.tsFailed = true; }
+            callback: function (token) { state.tsToken = token; state.tsExpired = false; },
+            'expired-callback': function () { state.tsToken = ''; state.tsExpired = true; },
+            'error-callback': function (code) { state.tsFailed = true; state.tsError = String(code || 'unknown'); }
           });
+          state.tsLoaded = true;
         } catch (e) {
           state.tsFailed = true;
+          state.tsError = 'render_failed';
         }
         return;
       }
@@ -237,6 +239,21 @@
         setTimeout(check, 200);
       })();
     });
+  }
+
+  /**
+   * Why there is no Turnstile token, for the signup's Details (diagnostic only:
+   * the server never trusts it). null when there is a token or no Turnstile.
+   */
+  function turnstileDiag(state, token, tappedAt, waitedMs) {
+    if (token || !cfg.turnstileSiteKey) return null;
+    var reason = state.tsError ? 'error' : !state.tsLoaded ? 'not_loaded' : state.tsExpired ? 'expired' : 'timeout';
+    return {
+      reason: reason,
+      code: state.tsError || '',
+      on_page: Math.round(tappedAt / 100) / 10,
+      waited: Math.round(waitedMs / 100) / 10
+    };
   }
 
   function resetTurnstile(state) {
@@ -266,7 +283,10 @@
       return; // leave the plain HTML form working
     }
 
-    var state = { busy: false, tsToken: '', tsFailed: false, tsWidget: undefined };
+    var state = {
+      busy: false, tsToken: '', tsFailed: false, tsWidget: undefined,
+      tsLoaded: false, tsExpired: false, tsError: '', openedAt: Date.now()
+    };
     form.noValidate = true; // we show our own, friendlier messages
     setupTurnstile(root, state);
 
@@ -338,8 +358,10 @@
       clearError();
       setState('loading');
 
+      var tappedAt = Date.now();
       turnstileToken(state).then(function (token) {
         return submitWithRetry(cfg.restUrl, {
+          ts_diag: turnstileDiag(state, token, tappedAt - state.openedAt, Date.now() - tappedAt),
           email: email,
           nr_website: honeypot ? honeypot.value : '',
           turnstile_token: token,

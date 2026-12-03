@@ -113,6 +113,10 @@ class NR_Signup_Processor {
             return self::error(500, 'server_error');
         }
 
+        if (!in_array($bot, ['passed', 'not_configured'], true)) {
+            $store->append_note((int) $row['id'], NR_Signup_Context::turnstile_note($params['ts_diag'] ?? null, $bot, $ctx['user_agent']));
+        }
+
         try {
             $row = self::process($row, true);
         } catch (Throwable $e) {

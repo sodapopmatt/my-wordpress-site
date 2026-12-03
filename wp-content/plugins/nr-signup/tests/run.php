@@ -376,6 +376,32 @@ test('Turnstile missing (widget blocked): subscribed but not counted', function 
     eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
 });
 
+test('Turnstile missing: Details say why (browser diagnostic + in-app browser)', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $fb = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]';
+    NR_Signup_Processor::submit(params(['ts_diag' => ['reason' => 'not_loaded', 'code' => '', 'on_page' => 2.1, 'waited' => 4]]),
+        server(['HTTP_USER_AGENT' => $fb]), []);
+    $notes = NR_Signup_Store::instance()->last()['notes'];
+    check(strpos($notes, "Bot check missing: Cloudflare's check never loaded (blocked or too slow) · Facebook in-app browser · Subscribe tapped 2.1 s after the page opened · form waited 4.0 s") === 0,
+        'first Details line explains the missing ticket');
+});
+
+test('Turnstile note: each reason, no diagnostic, junk input', function () {
+    $ua = 'Mozilla/5.0';
+    eq(NR_Signup_Context::turnstile_note(['reason' => 'error', 'code' => '300030', 'on_page' => 9, 'waited' => 0], 'missing', $ua),
+        "Bot check missing: Cloudflare's check errored (code 300030) · Subscribe tapped 9.0 s after the page opened · form waited 0.0 s", 'error with code');
+    check(strpos(NR_Signup_Context::turnstile_note(['reason' => 'timeout', 'on_page' => 1, 'waited' => 4], 'missing', $ua), 'gave no ticket in time') !== false, 'timeout');
+    check(strpos(NR_Signup_Context::turnstile_note(['reason' => 'expired', 'on_page' => 400, 'waited' => 4], 'missing', $ua), 'expired') !== false, 'expired');
+    check(strpos(NR_Signup_Context::turnstile_note(['reason' => 'timeout', 'on_page' => 400, 'waited' => 4], 'missing', $ua), '7 min after') !== false, 'long waits in minutes');
+    eq(NR_Signup_Context::turnstile_note(null, 'missing', $ua),
+        "Bot check missing: no browser details: sent without the page's script (no-JavaScript form or a direct request)", 'no diagnostic');
+    check(strpos(NR_Signup_Context::turnstile_note(null, 'missing', 'Mozilla/5.0 Instagram 300.0'), 'Instagram in-app browser') !== false, 'Instagram');
+    $junk = NR_Signup_Context::turnstile_note(['reason' => '<b>x</b>', 'code' => '<script>', 'on_page' => -5, 'waited' => 1e9], 'missing', $ua);
+    check(strpos($junk, '<') === false && strpos($junk, 'unknown reason') !== false && strpos($junk, '60.0 s') !== false, 'junk cleaned and clamped');
+});
+
 test('Turnstile token expired: subscribed but not counted', function () {
     configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
     t_http('POST', 'challenges.cloudflare.com', t_resp(200, ['success' => false, 'error-codes' => ['timeout-or-duplicate']]));

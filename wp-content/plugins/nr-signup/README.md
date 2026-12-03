@@ -13,6 +13,10 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
    rules: broken format, misplaced dots (`g.mail.com`), near-misses of known providers (`gmial.com`,
    `sncglobal.net`, `earthink.net`) and wrong endings (`gmail.net`, `earthlink.com`, `gmail.com.com`).
    The rules live in `NR_Signup_Context` (`EMAIL_ENDINGS`, `EMAIL_REAL_NAMES`, ...).
+   When the bot check doesn't pass, the signup's Details start with why: the browser reports whether
+   Cloudflare's check never loaded, errored, expired or was too slow, plus timing and whether it was the
+   Facebook/Instagram in-app browser. "No browser details" means it was sent without the page's script.
+   This is for diagnosis only and never changes the outcome.
 3. Beehiiv lookup (`/subscriptions/by_email`) → subscribe → classify:
    `new` · `reactivated` (was unsubscribed) · `existing` · `unknown`.
 4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`
