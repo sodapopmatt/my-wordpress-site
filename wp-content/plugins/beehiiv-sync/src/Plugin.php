@@ -63,6 +63,9 @@ final class Plugin {
 	 * - Lists: beehiiv wraps each bullet's text in a <p>; the editor and themes
 	 *   give <p> a bottom margin, which spaces bullets far apart. beehiiv's own
 	 *   inline margin on the <li> still sets the gap between bullets.
+	 * - Bullet shape: beehiiv sets list-style-type on the <ul> (circle for
+	 *   sub-bullets), but the Salient theme's `ul li{list-style:disc}` puts a
+	 *   disc on every <li>. Let each <li> follow its own list again.
 	 */
 	public function enqueue_content_styles(): void {
 		wp_register_style( 'beehiiv-sync-content', false, [], BS_VERSION );
@@ -71,6 +74,7 @@ final class Plugin {
 			'beehiiv-sync-content',
 			'.bs-beehiiv-post img{display:block!important;max-width:100%;height:auto}'
 			. '.bs-beehiiv-post li>p{margin:0!important}'
+			. '.bs-beehiiv-post ul>li{list-style-type:inherit}'
 		);
 	}
 

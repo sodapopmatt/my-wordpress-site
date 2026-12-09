@@ -49,6 +49,7 @@ final class ContentSanitizer {
 		$body = $this->strip_share_buttons( $body );
 		$body = $this->unwrap_list_item_paragraphs( $body );
 		$body = $this->make_centered_images_block( $body );
+		$body = $this->copy_list_style_to_items( $body );
 
 		// We deliberately do NOT run wp_kses/safecss_filter_attr on the body:
 		// that strips inline style properties and is what was greying out
@@ -109,6 +110,39 @@ final class ContentSanitizer {
 					return $tag;
 				}
 				return str_replace( $s[0], 'style=' . $s[1] . 'display:block;' . $s[2] . $s[1], $tag );
+			},
+			$html
+		);
+	}
+
+	/**
+	 * beehiiv marks sub-bullets with `list-style-type:circle` (or square) on
+	 * the <ul>, but themes commonly set `ul li{list-style:disc}`, which wins
+	 * over the inherited value. Copy the list's bullet type onto each of its
+	 * <li>. Only innermost lists (no nested <ul> inside) are handled, which
+	 * covers beehiiv's one level of sub-bullets.
+	 */
+	private function copy_list_style_to_items( string $html ): string {
+		return (string) preg_replace_callback(
+			'#(<ul\b[^>]*\bstyle=(["\'])[^"\']*?list-style-type\s*:\s*(circle|square)[^"\']*\2[^>]*>)((?:(?!<ul\b|</ul>).)*)</ul>#is',
+			function ( array $m ): string {
+				$type  = strtolower( $m[3] );
+				$items = (string) preg_replace_callback(
+					'#<li\b([^>]*)>#i',
+					function ( array $li ) use ( $type ): string {
+						$attrs = $li[1];
+						if ( preg_match( '#list-style#i', $attrs ) ) {
+							return $li[0];
+						}
+						if ( preg_match( '#\bstyle=(["\'])#i', $attrs ) ) {
+							$attrs = (string) preg_replace( '#\bstyle=(["\'])#i', 'style=$1list-style-type:' . $type . ';', $attrs, 1 );
+							return '<li' . $attrs . '>';
+						}
+						return '<li' . $attrs . ' style="list-style-type:' . $type . ';">';
+					},
+					$m[4]
+				);
+				return $m[1] . $items . '</ul>';
 			},
 			$html
 		);

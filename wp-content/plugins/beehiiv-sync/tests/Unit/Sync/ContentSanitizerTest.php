@@ -143,4 +143,17 @@ final class ContentSanitizerTest extends TestCase {
 		self::assertStringContainsString( "<img alt='Author' height='40' src='b.png'/>", $out );
 		self::assertStringContainsString( '<img style="display:inline;margin:0 auto" src="c.png">', $out );
 	}
+
+	public function test_sub_bullets_keep_circle_style_on_each_item(): void {
+		$html = '<body><ul style="list-style-type:disc;margin:0px 0px 0px 25px;">'
+			. '<li style="margin:10px 0px 0px 0px;"><p> Civic News </p>'
+			. '<ul style="font-size:16px;list-style-type:circle;margin-left:25px;padding:0;">'
+			. '<li style="margin:10px 0px 0px 0px;"><p>Vice Mayor</p></li><li>Second</li>'
+			. '</ul></li><li style="margin:10px 0px 0px 0px;"><p>Restaurant</p></li></ul></body>';
+		$out  = ( new ContentSanitizer() )->sanitize( $html );
+		self::assertStringContainsString( '<li style="list-style-type:circle;margin:10px 0px 0px 0px;">Vice Mayor</li>', $out );
+		self::assertStringContainsString( '<li style="list-style-type:circle;">Second</li>', $out );
+		self::assertStringContainsString( '<li style="margin:10px 0px 0px 0px;"> Civic News <ul', $out );
+		self::assertStringContainsString( '<li style="margin:10px 0px 0px 0px;">Restaurant</li>', $out );
+	}
 }
