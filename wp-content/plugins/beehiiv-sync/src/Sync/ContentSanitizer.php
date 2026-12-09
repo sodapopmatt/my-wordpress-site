@@ -46,6 +46,7 @@ final class ContentSanitizer {
 		$body = $this->strip_doctype_and_html_wrappers( $body );
 		$body = $this->strip_disallowed_iframes( $body );
 		$body = $this->strip_leading_title( $body, $title );
+		$body = $this->strip_share_buttons( $body );
 
 		// We deliberately do NOT run wp_kses/safecss_filter_attr on the body:
 		// that strips inline style properties and is what was greying out
@@ -59,6 +60,20 @@ final class ContentSanitizer {
 		$style_tag  = $scoped_css !== '' ? '<style>' . $scoped_css . '</style>' : '';
 
 		return $style_tag . '<div class="' . self::WRAP_CLASS . '">' . $body . '</div>';
+	}
+
+	/**
+	 * Remove beehiiv's social share buttons (Facebook, X, Threads, LinkedIn)
+	 * under the byline. They link to the beehiiv copy of the post, not ours.
+	 * beehiiv renders them as links (each holding an SVG icon) inside
+	 * <div class='bh__byline_social_wrapper'>.
+	 */
+	private function strip_share_buttons( string $html ): string {
+		return (string) preg_replace(
+			'#<div\b[^>]*\bclass=([\'"])[^\'"]*\bbh__byline_social_wrapper\b[^\'"]*\1[^>]*>\s*(?:<a\b[^>]*>.*?</a>\s*)*</div>#is',
+			'',
+			$html
+		);
 	}
 
 	/**

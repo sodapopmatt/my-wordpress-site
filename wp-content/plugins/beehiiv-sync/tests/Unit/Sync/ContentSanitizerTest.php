@@ -103,4 +103,20 @@ final class ContentSanitizerTest extends TestCase {
 		$out  = ( new ContentSanitizer() )->sanitize( $html );
 		self::assertStringContainsString( 'My Great Post', $out );
 	}
+
+	public function test_strips_social_share_buttons_but_keeps_byline(): void {
+		$icon = "<div style='max-width:28px;'><svg viewBox='0 0 212 212'><path d='M1 2' fill='#BAC2CE'></path></svg></div>";
+		$html = "<body><div class='bh__byline_wrapper'><div><p>By Matthew</p></div>"
+			. "<div class='bh__byline_social_wrapper'>"
+			. "<a href='https://www.facebook.com/sharer/sharer.php?u=x' target='_blank'>{$icon}</a>"
+			. "<a href='https://twitter.com/intent/tweet?url=x' target='_blank'>{$icon}</a>"
+			. "<a href='https://www.threads.net/intent/post?text=x' target='_blank'>{$icon}</a>"
+			. "<a href='https://www.linkedin.com/sharing/share-offsite?url=x' target='_blank'>{$icon}</a>"
+			. "</div></div><div id='content-blocks'><p>Story</p></div></body>";
+		$out  = ( new ContentSanitizer() )->sanitize( $html );
+		self::assertStringNotContainsString( 'bh__byline_social_wrapper', $out );
+		self::assertStringNotContainsString( 'sharer', $out );
+		self::assertStringNotContainsString( 'linkedin', $out );
+		self::assertStringContainsString( "<div class='bh__byline_wrapper'><div><p>By Matthew</p></div></div><div id='content-blocks'>", $out );
+	}
 }
