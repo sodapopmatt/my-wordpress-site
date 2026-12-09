@@ -119,4 +119,28 @@ final class ContentSanitizerTest extends TestCase {
 		self::assertStringNotContainsString( 'linkedin', $out );
 		self::assertStringContainsString( "<div class='bh__byline_wrapper'><div><p>By Matthew</p></div></div><div id='content-blocks'>", $out );
 	}
+
+	public function test_unwraps_single_paragraph_list_items(): void {
+		$html = '<body><ul style="x">'
+			. '<li style="margin:10px 0px 0px 0px;"><p style="text-align:left;"> A Free Theater Program </p></li>'
+			. '<li style="margin:10px 0px 0px 0px;"><p style="text-align:left;"> Civic News </p>'
+			. '<ul><li><p>Vice Mayor: <b>Justin Jones!</b></p></li></ul></li>'
+			. '<li><p>one</p><p>two</p></li>'
+			. '</ul><p>after</p></body>';
+		$out  = ( new ContentSanitizer() )->sanitize( $html );
+		self::assertStringContainsString( '<li style="margin:10px 0px 0px 0px;"> A Free Theater Program </li>', $out );
+		self::assertStringContainsString( '<li style="margin:10px 0px 0px 0px;"> Civic News <ul><li>Vice Mayor: <b>Justin Jones!</b></li></ul></li>', $out );
+		self::assertStringContainsString( '<li><p>one</p><p>two</p></li>', $out );
+		self::assertStringContainsString( '<p>after</p>', $out );
+	}
+
+	public function test_makes_auto_margin_images_block_level(): void {
+		$html = '<body><img alt="" style="margin:0 auto 0 auto;width:100%;" src="a.png"/>'
+			. "<img alt='Author' height='40' src='b.png'/>"
+			. '<img style="display:inline;margin:0 auto" src="c.png"></body>';
+		$out  = ( new ContentSanitizer() )->sanitize( $html );
+		self::assertStringContainsString( '<img alt="" style="display:block;margin:0 auto 0 auto;width:100%;" src="a.png"/>', $out );
+		self::assertStringContainsString( "<img alt='Author' height='40' src='b.png'/>", $out );
+		self::assertStringContainsString( '<img style="display:inline;margin:0 auto" src="c.png">', $out );
+	}
 }

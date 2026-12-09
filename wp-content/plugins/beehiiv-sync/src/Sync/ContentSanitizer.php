@@ -47,6 +47,8 @@ final class ContentSanitizer {
 		$body = $this->strip_disallowed_iframes( $body );
 		$body = $this->strip_leading_title( $body, $title );
 		$body = $this->strip_share_buttons( $body );
+		$body = $this->unwrap_list_item_paragraphs( $body );
+		$body = $this->make_centered_images_block( $body );
 
 		// We deliberately do NOT run wp_kses/safecss_filter_attr on the body:
 		// that strips inline style properties and is what was greying out
@@ -72,6 +74,42 @@ final class ContentSanitizer {
 		return (string) preg_replace(
 			'#<div\b[^>]*\bclass=([\'"])[^\'"]*\bbh__byline_social_wrapper\b[^\'"]*\1[^>]*>\s*(?:<a\b[^>]*>.*?</a>\s*)*</div>#is',
 			'',
+			$html
+		);
+	}
+
+	/**
+	 * beehiiv wraps every bullet's text in a <p> (`<li><p>Text</p></li>`).
+	 * The WP editor (Classic block) gives that <p> a margin, which spaces the
+	 * bullets far apart; CSS alone didn't reach the editor. Unwrap the <p>
+	 * when it is the item's only paragraph (optionally followed by a nested
+	 * list), keeping its text. Items with several paragraphs are left alone.
+	 */
+	private function unwrap_list_item_paragraphs( string $html ): string {
+		return (string) preg_replace(
+			'#(<li\b[^>]*>)\s*<p\b[^>]*>((?:(?!</?p\b).)*?)</p>\s*(?=</li>|<ul\b|<ol\b)#is',
+			'$1$2',
+			$html
+		);
+	}
+
+	/**
+	 * beehiiv centers images with an inline `margin:0 auto`, which only
+	 * centers a block-level element. Images are inline by default, so they
+	 * sat at the left in the editor. Add `display:block` to those images.
+	 */
+	private function make_centered_images_block( string $html ): string {
+		return (string) preg_replace_callback(
+			'#<img\b[^>]*>#i',
+			function ( array $m ): string {
+				$tag = $m[0];
+				if ( ! preg_match( '#\bstyle=(["\'])([^"\']*)\1#i', $tag, $s )
+					|| ! preg_match( '#margin\s*:\s*0(?:px)?\s+auto#i', $s[2] )
+					|| preg_match( '#display\s*:#i', $s[2] ) ) {
+					return $tag;
+				}
+				return str_replace( $s[0], 'style=' . $s[1] . 'display:block;' . $s[2] . $s[1], $tag );
+			},
 			$html
 		);
 	}
