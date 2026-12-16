@@ -4,15 +4,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Keeps _nnr_sort_date current for recurring weekly events, whose correct
- * value (the next occurrence on/after today) changes daily even without
- * anyone editing the event. NNR_Meta_Box::save() already refreshes it the
- * moment an event is saved; this covers the rest of the time.
+ * Keeps _nnr_sort_date current for events whose next date moves forward
+ * as days pass without anyone editing them: recurring weekly events,
+ * multi-day events and events that run through a later date (see
+ * NNR_Query::compute_sort_date()). NNR_Meta_Box::save() already refreshes
+ * it the moment an event is saved; this covers the rest of the time.
  */
 class NNR_Cron {
 
 	const CRON_HOOK          = 'nnr_events_refresh_recurring_dates';
-	const MIGRATION_OPTION   = 'nnr_events_sort_date_backfilled_v1';
+	// v2: 1.18.0 changed how multi-day and "runs through" events get their
+	// sort date, so every event is recomputed once more after the update.
+	const MIGRATION_OPTION   = 'nnr_events_sort_date_backfilled_v2';
 	const LAST_REFRESH_OPTION = 'nnr_events_recurring_last_refresh_date';
 
 	public function __construct() {
@@ -86,10 +89,28 @@ class NNR_Cron {
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
 				'no_found_rows'  => true,
+				// Recurring events, plus any event whose sort date has passed
+				// while its end date hasn't (multi-day and "runs through").
 				'meta_query'     => array(
+					'relation' => 'OR',
 					array(
 						'key'   => '_nnr_recurring_weekly',
 						'value' => '1',
+					),
+					array(
+						'relation' => 'AND',
+						array(
+							'key'     => '_nnr_sort_date',
+							'value'   => current_time( 'Y-m-d' ),
+							'compare' => '<',
+							'type'    => 'DATE',
+						),
+						array(
+							'key'     => '_nnr_end_date',
+							'value'   => current_time( 'Y-m-d' ),
+							'compare' => '>=',
+							'type'    => 'DATE',
+						),
 					),
 				),
 			)

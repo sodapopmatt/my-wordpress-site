@@ -104,10 +104,12 @@ class NNR_Query {
 
 	/**
 	 * The canonical value to store in _nnr_sort_date for a given post: the
-	 * raw start date for a one-time event, or the next upcoming occurrence
-	 * for a recurring weekly one. This is the only thing queries should
-	 * sort/group by — _nnr_start_date itself stays frozen at whatever
-	 * anchor date it was first given.
+	 * date the event next happens, which is what the listing's date
+	 * headings show. That is the next weekly occurrence for a recurring
+	 * event, the next upcoming day for a multi-day event, today for an
+	 * event that is running now ("Runs through"), and otherwise the start
+	 * date. Because it moves forward as days pass, NNR_Cron refreshes it
+	 * daily. _nnr_start_date itself stays frozen at the date it was given.
 	 */
 	public static function compute_sort_date( $post_id ) {
 		$start_date = get_post_meta( $post_id, '_nnr_start_date', true );
@@ -115,12 +117,31 @@ class NNR_Query {
 			return '';
 		}
 
-		$recurring = '1' === get_post_meta( $post_id, '_nnr_recurring_weekly', true );
-		if ( ! $recurring ) {
-			return $start_date;
+		if ( '1' === get_post_meta( $post_id, '_nnr_recurring_weekly', true ) ) {
+			return self::get_next_weekly_occurrence( $start_date );
 		}
 
-		return self::get_next_weekly_occurrence( $start_date );
+		$today = current_time( 'Y-m-d' );
+
+		$sessions = get_post_meta( $post_id, '_nnr_sessions', true );
+		if ( '1' === get_post_meta( $post_id, '_nnr_multi_session', true ) && is_array( $sessions ) && $sessions ) {
+			$dates = array_filter( wp_list_pluck( $sessions, 'date' ) );
+			sort( $dates );
+			foreach ( $dates as $date ) {
+				if ( $date >= $today ) {
+					return $date;
+				}
+			}
+			// Every day has passed: keep the last one.
+			return $dates ? end( $dates ) : $start_date;
+		}
+
+		$end_date = get_post_meta( $post_id, '_nnr_end_date', true );
+		if ( $start_date < $today && $end_date > $start_date ) {
+			return min( $today, $end_date );
+		}
+
+		return $start_date;
 	}
 
 	/**

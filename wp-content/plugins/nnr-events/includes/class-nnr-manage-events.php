@@ -27,6 +27,7 @@ class NNR_Manage_Events {
 
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
+		add_action( 'admin_menu', array( $this, 'move_page_to_top' ), 1000 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_ajax_' . self::AJAX_SAVE, array( $this, 'ajax_save' ) );
 		add_action( 'wp_ajax_' . self::AJAX_DELETE, array( $this, 'ajax_delete' ) );
@@ -42,6 +43,25 @@ class NNR_Manage_Events {
 			self::MENU_SLUG,
 			array( $this, 'render_page' )
 		);
+	}
+
+	/**
+	 * Lists Quick Manage first under Events. WordPress links the top-level
+	 * "Events" menu item to its first submenu, so that opens it too.
+	 */
+	public function move_page_to_top() {
+		global $submenu;
+		$parent = 'edit.php?post_type=event';
+		if ( empty( $submenu[ $parent ] ) ) {
+			return;
+		}
+		foreach ( $submenu[ $parent ] as $key => $item ) {
+			if ( self::MENU_SLUG === $item[2] ) {
+				unset( $submenu[ $parent ][ $key ] );
+				array_unshift( $submenu[ $parent ], $item );
+				return;
+			}
+		}
 	}
 
 	public function enqueue_assets( $hook ) {

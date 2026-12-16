@@ -145,7 +145,7 @@ class NNR_Shortcode {
 
 		ob_start();
 		?>
-		<div class="nnr-events-wrap"<?php echo $this->wrapper_style( $atts ); ?>>
+		<div class="nnr-events-wrap nnr-events-wrap--<?php echo esc_attr( $atts['layout'] ); ?>"<?php echo $this->wrapper_style( $atts ); ?>>
 			<?php if ( 'pills' === $atts['filter'] ) : ?>
 				<?php echo $this->render_filter_pills( $atts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<?php endif; ?>
@@ -572,6 +572,26 @@ class NNR_Shortcode {
 		return $label;
 	}
 
+	/**
+	 * Splits a multi-day event's sessions into the ones shown on the card and
+	 * the ones tucked behind the "more dates" toggle. Days that have passed
+	 * are dropped, unless every day has passed.
+	 */
+	public static function split_sessions( $sessions, $limit = 1 ) {
+		$today    = current_time( 'Y-m-d' );
+		$upcoming = array();
+		foreach ( $sessions as $session ) {
+			if ( $session['date'] >= $today ) {
+				$upcoming[] = $session;
+			}
+		}
+		if ( ! $upcoming ) {
+			$upcoming = array_values( $sessions );
+		}
+
+		return array( array_slice( $upcoming, 0, $limit ), array_slice( $upcoming, $limit ) );
+	}
+
 	private static function day_markup( $full, $abbr ) {
 		return '<span class="nnr-event-card__day-full">' . esc_html( $full ) . '</span>'
 			. '<span class="nnr-event-card__day-abbr">' . esc_html( $abbr ) . '</span>';
@@ -593,7 +613,10 @@ class NNR_Shortcode {
 			// For a recurring event, start_date is just a fixed weekday
 			// anchor — schema.org should advertise the next actual
 			// occurrence (sort_date), not that frozen date.
-			$start = $event['sort_date'] . ( $event['start_time'] ? 'T' . $event['start_time'] . ':00' : '' );
+			// A one-time event's sort_date can be "today" while it runs, so
+			// it advertises its real start date instead.
+			$start_day = $event['recurring'] ? $event['sort_date'] : $event['start_date'];
+			$start     = $start_day . ( $event['start_time'] ? 'T' . $event['start_time'] . ':00' : '' );
 
 			$node = array(
 				'@type'     => 'Event',

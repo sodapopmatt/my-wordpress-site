@@ -23,6 +23,13 @@
 	grid-template-columns: 1fr;
 }
 
+/* A single column of cards on a wide page made description lines too long to read comfortably. */
+.nnr-events-wrap--list {
+	max-width: 820px;
+	margin-left: auto;
+	margin-right: auto;
+}
+
 .nnr-events__date-separator {
 	grid-column: 1 / -1;
 	display: flex;
@@ -144,12 +151,21 @@
 
 .nnr-event-card__image {
 	height: 130px;
-	background-size: cover;
-	background-position: center;
+	overflow: hidden;
 	background-color: var(--nnr-accent);
 	flex-shrink: 0;
 	cursor: pointer;
 	border-radius: 14px 14px 0 0;
+}
+
+.nnr-event-card__image img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	margin: 0;
+	object-fit: cover;
+	object-position: center;
 }
 
 .nnr-event-card__image:focus-visible {
@@ -233,6 +249,37 @@
 	font-size: 0.78rem;
 	font-weight: 600;
 	color: var(--nnr-text-muted);
+}
+
+.nnr-event-card__more-dates .nnr-event-card__session-line {
+	margin-top: 0.1rem;
+}
+
+.nnr-event-card__more-dates summary {
+	display: inline-block;
+	list-style: none;
+	cursor: pointer;
+	font-size: 0.78rem;
+	font-weight: 700;
+	color: var(--nnr-accent);
+	padding: 0.15rem 0;
+}
+
+.nnr-event-card__more-dates summary::-webkit-details-marker {
+	display: none;
+}
+
+.nnr-event-card__more-dates summary::after {
+	content: " \25BE";
+}
+
+.nnr-event-card__more-dates[open] summary::after {
+	content: " \25B4";
+}
+
+.nnr-event-card__more-dates:not([open]) .nnr-event-card__more-open,
+.nnr-event-card__more-dates[open] .nnr-event-card__more-closed {
+	display: none;
 }
 
 .nnr-event-card__badge {

@@ -10,6 +10,10 @@ $date_label  = NNR_Shortcode::format_date_label( $event );
 $range_note  = NNR_Shortcode::format_date_range_note( $event );
 $show_image  = ( 'hide' !== $atts['image'] ) && $event['image'];
 
+list( $shown_sessions, $more_sessions ) = NNR_Shortcode::split_sessions( $event['sessions'] );
+// The calendar menu offers a few more dates than the card shows.
+list( $calendar_sessions ) = NNR_Shortcode::split_sessions( $event['sessions'], 3 );
+
 if ( $event['recurring'] ) {
 	$badge_text = NNR_Shortcode::is_recurring_live( $event ) ? __( 'Ongoing', 'nnr-events' ) : __( 'Weekly', 'nnr-events' );
 } elseif ( NNR_Shortcode::is_ongoing( $event ) ) {
@@ -22,12 +26,11 @@ if ( $event['recurring'] ) {
 	<?php if ( $show_image ) : ?>
 		<div
 			class="nnr-event-card__image"
-			style="background-image:url('<?php echo esc_url( $event['image'] ); ?>');"
 			role="button"
 			tabindex="0"
 			data-nnr-lightbox="<?php echo esc_url( $event['image'] ); ?>"
 			aria-label="<?php echo esc_attr( sprintf( /* translators: %s: event title */ __( 'View larger image for %s', 'nnr-events' ), $event['title'] ) ); ?>"
-		></div>
+		><?php /* An <img> rather than a CSS background, so the browser only downloads it once the card nears the screen. */ ?><img src="<?php echo esc_url( $event['image'] ); ?>" alt="" loading="lazy" decoding="async" /></div>
 	<?php endif; ?>
 
 	<div class="nnr-event-card__body">
@@ -50,7 +53,7 @@ if ( $event['recurring'] ) {
 						</button>
 						<span class="nnr-event-card__cal-menu" hidden>
 							<?php if ( $event['multi_session'] ) : ?>
-								<?php foreach ( $event['sessions'] as $session ) : ?>
+								<?php foreach ( $calendar_sessions as $session ) : ?>
 									<?php $session_google_url = NNR_ICS::get_google_url_for_session( $event['id'], $session ); ?>
 									<?php if ( $session_google_url ) : ?>
 										<a href="<?php echo esc_url( $session_google_url ); ?>" target="_blank" rel="noopener">
@@ -83,9 +86,25 @@ if ( $event['recurring'] ) {
 
 		<?php if ( $event['multi_session'] ) : ?>
 			<div class="nnr-event-card__sessions">
-				<?php foreach ( $event['sessions'] as $session ) : ?>
+				<?php foreach ( $shown_sessions as $session ) : ?>
 					<div class="nnr-event-card__session-line"><?php echo NNR_Shortcode::format_session_label( $session ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped in format_session_label() */ ?></div>
 				<?php endforeach; ?>
+				<?php if ( $more_sessions ) : ?>
+					<details class="nnr-event-card__more-dates">
+						<summary>
+							<span class="nnr-event-card__more-closed">
+								<?php
+								/* translators: %d: number of additional dates */
+								echo esc_html( sprintf( _n( '+ %d more date', '+ %d more dates', count( $more_sessions ), 'nnr-events' ), count( $more_sessions ) ) );
+								?>
+							</span>
+							<span class="nnr-event-card__more-open"><?php esc_html_e( 'Fewer dates', 'nnr-events' ); ?></span>
+						</summary>
+						<?php foreach ( $more_sessions as $session ) : ?>
+							<div class="nnr-event-card__session-line"><?php echo NNR_Shortcode::format_session_label( $session ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped in format_session_label() */ ?></div>
+						<?php endforeach; ?>
+					</details>
+				<?php endif; ?>
 			</div>
 		<?php elseif ( $range_note ) : ?>
 			<div class="nnr-event-card__range"><?php echo $range_note; /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped in format_date_range_note() */ ?></div>
