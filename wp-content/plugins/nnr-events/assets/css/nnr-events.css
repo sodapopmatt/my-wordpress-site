@@ -726,18 +726,18 @@ body.nnr-lightbox-open {
 	height: 3.1rem;
 	margin: 0;
 	padding: 0;
-	border: 1.5px solid var(--nnr-border);
+	border: 1.5px solid var(--nnr-accent);
 	border-radius: 10px !important;
-	background: var(--nnr-surface);
+	background: #fff;
 	color: var(--nnr-accent);
 	cursor: pointer;
-	transition: border-color 0.15s ease, background 0.15s ease;
+	transition: background 0.15s ease, color 0.15s ease;
 }
 
 .nnr-event-page button.nnr-event-page__share:hover,
 .nnr-event-page button.nnr-event-page__share:focus-visible {
-	border-color: var(--nnr-accent);
-	background: var(--nnr-badge-bg);
+	background: var(--nnr-accent);
+	color: #fff;
 }
 
 .nnr-event-page__share svg {
@@ -761,8 +761,10 @@ body.nnr-lightbox-open {
 	width: 2.1rem;
 	height: 2.1rem;
 	top: 0;
+	border: 1.5px solid var(--nnr-accent);
 	border-radius: 8px !important;
-	background: var(--nnr-badge-bg);
+	background: #fff;
+	color: var(--nnr-accent);
 	opacity: 1;
 	transition: background 0.15s ease, color 0.15s ease;
 }
@@ -786,6 +788,14 @@ body.nnr-lightbox-open {
 
 .nnr-event-page__when .nnr-event-card__cal-menu a {
 	font-size: 0.88rem;
+}
+
+/* A light tint of the accent, not the green badge colour. */
+.nnr-event-page__when .nnr-event-card__cal-menu a:hover,
+.nnr-event-page__when .nnr-event-card__cal-menu a:focus {
+	background: #f7f1ef;
+	background: color-mix(in srgb, var(--nnr-accent) 8%, #fff);
+	color: var(--nnr-accent);
 }
 
 .nnr-event-page__description {
