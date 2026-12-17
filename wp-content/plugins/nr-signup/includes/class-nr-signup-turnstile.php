@@ -21,6 +21,7 @@ class NR_Signup_Turnstile {
      *   passed         - Cloudflare confirmed a human
      *   failed         - Cloudflare rejected the token (reject the submission)
      *   missing        - no token (widget blocked/failed to load): accept, but don't count a conversion
+     *                    (refused if the page's script sent no ts_diag either: a direct request)
      *   expired        - token expired or reused: accept, but don't count a conversion
      *   error          - couldn't reach Cloudflare: accept, but don't count a conversion
      */

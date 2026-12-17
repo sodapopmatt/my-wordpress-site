@@ -273,7 +273,8 @@ class NR_Signup_Context {
     /**
      * One line for the signup's Details when the bot check didn't pass: why the browser had no
      * Turnstile ticket (sent by nr-signup.js as ts_diag) and which in-app browser it was.
-     * Diagnostic only: never used to decide anything.
+     * Its contents never decide anything; only whether it was sent at all does
+     * (see NR_Signup_Processor::direct_request()).
      *
      * @param mixed $diag
      */

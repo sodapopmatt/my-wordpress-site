@@ -16,7 +16,9 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
    When the bot check doesn't pass, the signup's Details start with why: the browser reports whether
    Cloudflare's check never loaded, errored, expired or was too slow, plus timing and whether it was the
    Facebook/Instagram in-app browser. "No browser details" means it was sent without the page's script.
-   This is for diagnosis only and never changes the outcome.
+   The reasons never change the outcome, but a signup with no ticket **and** no browser details is refused
+   (`verification_failed`), as is one with no user agent: that is a script posting to the endpoint directly,
+   not a reader. Real browsers where the check fails to load still send details, so they are accepted.
 3. Beehiiv lookup (`/subscriptions/by_email`) → subscribe → classify:
    `new` · `reactivated` (was unsubscribed) · `existing` · `unknown`.
 4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`

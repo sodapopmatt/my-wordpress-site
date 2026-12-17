@@ -242,8 +242,9 @@
   }
 
   /**
-   * Why there is no Turnstile token, for the signup's Details (diagnostic only:
-   * the server never trusts it). null when there is a token or no Turnstile.
+   * Why there is no Turnstile token, for the signup's Details. The server refuses a
+   * signup with no token AND no diagnostic (a direct request), so always send it when
+   * there's no token. null when there is a token or no Turnstile.
    */
   function turnstileDiag(state, token, tappedAt, waitedMs) {
     if (token || !cfg.turnstileSiteKey) return null;

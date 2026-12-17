@@ -72,7 +72,7 @@ class NR_Signup_Processor {
         }
 
         $bot = NR_Signup_Turnstile::verify((string) ($params['turnstile_token'] ?? ''), $ctx['ip']);
-        if ($bot === 'failed') {
+        if ($bot === 'failed' || self::direct_request($bot, $params, $ctx)) {
             return self::error(400, 'verification_failed');
         }
 
@@ -303,6 +303,20 @@ class NR_Signup_Processor {
         $store->update($id, $update);
         $store->append_note($id, $note);
         return array_merge($row, $update);
+    }
+
+    /**
+     * A request that never came from the form in a browser: no user agent at all, or
+     * (with Turnstile on) no bot-check ticket and no diagnostic from the page's script.
+     * In a real browser where Cloudflare's check fails to load (e.g. Facebook's in-app
+     * browser), nr-signup.js still sends ts_diag, so those readers are not affected.
+     */
+    private static function direct_request(string $bot, array $params, array $ctx): bool {
+        if ($ctx['user_agent'] === '') {
+            return true;
+        }
+        $diag = $params['ts_diag'] ?? null;
+        return $bot === 'missing' && !(is_array($diag) && isset($diag['reason']));
     }
 
     private static function rate_limited(string $ip): bool {

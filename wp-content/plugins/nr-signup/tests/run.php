@@ -367,13 +367,51 @@ test('Turnstile missing (widget blocked): subscribed but not counted', function 
     configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
     beehiiv_lookup(404);
     beehiiv_create(created_now());
-    $r   = NR_Signup_Processor::submit(params(), server(), []);
+    $r   = NR_Signup_Processor::submit(params(['ts_diag' => ['reason' => 'not_loaded', 'on_page' => 3, 'waited' => 4]]), server(), []);
     $row = NR_Signup_Store::instance()->last();
     eq($r['body']['ok'], true, 'reader sees success');
     eq($r['body']['fire'], false, 'no fire');
     eq($row['status'], 'new', 'still subscribed as new');
     eq($row['capi_status'], 'skipped', 'CAPI skipped');
     eq(count(t_calls('graph.facebook.com')), 0, 'no CAPI call');
+});
+
+test('1.2.1 Turnstile missing with no browser details (direct request): refused, nothing saved or sent', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    foreach ([null, 'junk', [], ['code' => 'x']] as $diag) {
+        $p = params();
+        if ($diag !== null) {
+            $p['ts_diag'] = $diag;
+        }
+        $r = NR_Signup_Processor::submit($p, server(), []);
+        eq($r['http'], 400, 'HTTP 400');
+        eq($r['body']['code'], 'verification_failed', 'code verification_failed');
+    }
+    eq(count(NR_Signup_Store::instance()->rows), 0, 'no signup saved');
+    eq(count(t_calls('beehiiv')), 0, 'Beehiiv not called');
+    eq(count(t_calls('graph.facebook.com')), 0, 'Meta not called');
+});
+
+test('1.2.1 No user agent: refused even without Turnstile', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $r = NR_Signup_Processor::submit(params(), server(['HTTP_USER_AGENT' => '  ']), []);
+    eq($r['http'], 400, 'HTTP 400');
+    eq(count(NR_Signup_Store::instance()->rows), 0, 'no signup saved');
+    eq(count(t_calls('beehiiv')), 0, 'Beehiiv not called');
+});
+
+test('1.2.1 Turnstile off: a request with a user agent still goes through', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+    $r = NR_Signup_Processor::submit(params(), server(), []);
+    eq($r['body']['ok'], true, 'reader sees success');
+    eq(NR_Signup_Store::instance()->last()['bot_check'], 'not_configured', 'bot_check not_configured');
 });
 
 test('Turnstile missing: Details say why (browser diagnostic + in-app browser)', function () {
