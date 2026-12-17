@@ -249,6 +249,12 @@
   color: #757575;
 }
 
+/* Blocked page: user agents and URLs are long, unbroken strings. */
+.nr-signups .nr-why .nr-sub {
+  max-width: 520px;
+  overflow-wrap: anywhere;
+}
+
 .nr-signups .nr-when {
   white-space: nowrap;
   color: #50575e;

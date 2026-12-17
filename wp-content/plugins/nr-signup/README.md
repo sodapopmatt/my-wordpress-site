@@ -19,6 +19,9 @@ The News N' Roses newsletter signup form. One plugin replaces the Forminator sig
    The reasons never change the outcome, but a signup with no ticket **and** no browser details is refused
    (`verification_failed`), as is one with no user agent: that is a script posting to the endpoint directly,
    not a reader. Real browsers where the check fails to load still send details, so they are accepted.
+   Every refusal (no ticket, no user agent, failed check, honeypot, rate limit) is listed on
+   **NNR Signup → Blocked**: email typed, why, city/country/IP, user agent. It keeps the last 300 for
+   up to 30 days in the `nr_signup_blocked` option and is never sent anywhere.
 3. Beehiiv lookup (`/subscriptions/by_email`) → subscribe → classify:
    `new` · `reactivated` (was unsubscribed) · `existing` · `unknown`.
 4. Only `new`/`reactivated` signups that passed the bot check get a server `CompleteRegistration`

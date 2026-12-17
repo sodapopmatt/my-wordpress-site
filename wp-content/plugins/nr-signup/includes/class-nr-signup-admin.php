@@ -9,10 +9,12 @@ if (!defined('ABSPATH')) {
  */
 class NR_Signup_Admin {
 
-    const PAGE = 'nr-signup';
+    const PAGE         = 'nr-signup';
+    const BLOCKED_PAGE = 'nr-signup-blocked';
 
     private static $settings_hook = '';
     private static $signups_hook  = '';
+    private static $blocked_hook  = '';
 
     /** Status pills: label + tone (tone only adds colour; the label always says it). */
     const RESULT = [
@@ -38,6 +40,18 @@ class NR_Signup_Admin {
         add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue']);
         add_action('admin_post_nr_signup_retry', [__CLASS__, 'handle_retry']);
         add_action('admin_post_nr_signup_delete', [__CLASS__, 'handle_delete']);
+        add_action('admin_post_nr_signup_blocked_clear', [__CLASS__, 'handle_blocked_clear']);
+    }
+
+    /** Empty the Blocked log. */
+    public static function handle_blocked_clear() {
+        if (!current_user_can('manage_options')) {
+            wp_die('Not allowed');
+        }
+        check_admin_referer('nr_signup_blocked_clear');
+        NR_Signup_Blocked::clear();
+        wp_safe_redirect(admin_url('admin.php?page=' . self::BLOCKED_PAGE . '&cleared=1'));
+        exit;
     }
 
     /** Delete the ticked signups (from this list only; Beehiiv is untouched). */
@@ -59,11 +73,12 @@ class NR_Signup_Admin {
     public static function menu() {
         self::$signups_hook = (string) add_menu_page('NNR Signup', 'NNR Signup', 'manage_options', self::PAGE, [__CLASS__, 'render'], 'dashicons-email-alt', 58);
         add_submenu_page(self::PAGE, 'Signups', 'Signups', 'manage_options', self::PAGE, [__CLASS__, 'render']);
+        self::$blocked_hook = (string) add_submenu_page(self::PAGE, 'Blocked bots', 'Blocked', 'manage_options', self::BLOCKED_PAGE, [__CLASS__, 'render_blocked']);
         self::$settings_hook = (string) add_submenu_page(self::PAGE, 'NNR Signup settings', 'Settings', 'manage_options', NR_Signup_Settings::PAGE, ['NR_Signup_Settings', 'render_page']);
     }
 
     public static function enqueue($hook_suffix) {
-        if ($hook_suffix === self::$signups_hook) {
+        if ($hook_suffix === self::$signups_hook || $hook_suffix === self::$blocked_hook) {
             wp_enqueue_style('nr-signup-admin-signups', NR_SIGNUP_URL . 'assets/css/nr-admin-signups.css', [], NR_SIGNUP_VERSION);
             return;
         }
@@ -173,6 +188,8 @@ class NR_Signup_Admin {
         <div class="wrap nr-signups">
             <div class="nr-head">
                 <h1>Signups</h1>
+                <?php $blocked_today = NR_Signup_Blocked::count_since(self::today_start()); ?>
+                <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=' . self::BLOCKED_PAGE)); ?>">Blocked today: <?php echo esc_html(number_format_i18n($blocked_today)); ?></a>
                 <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=' . NR_Signup_Settings::PAGE)); ?>">Settings</a>
             </div>
 
@@ -286,6 +303,99 @@ class NR_Signup_Admin {
                 echo '</div>';
             }
             ?>
+        </div>
+        <?php
+    }
+
+    /** Unix time of midnight today in the site's time zone. */
+    public static function today_start(?int $now = null): int {
+        return (int) strtotime(self::period_range('today', $now)[0] . ' UTC');
+    }
+
+    /** wp-admin → NNR Signup → Blocked: submissions refused as bots (never saved as signups). */
+    public static function render_blocked() {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+
+        $log   = NR_Signup_Blocked::all();
+        $tiles = [
+            ['Blocked today', NR_Signup_Blocked::count_since(self::today_start())],
+            ['Last 7 days', NR_Signup_Blocked::count_since(time() - 7 * 86400)],
+            ['In this log', count($log)],
+        ];
+        ?>
+        <div class="wrap nr-signups">
+            <div class="nr-head">
+                <h1>Blocked bots</h1>
+                <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=' . self::PAGE)); ?>">Signups</a>
+            </div>
+
+            <?php if (!empty($_GET['cleared'])) : ?>
+                <div class="notice notice-success is-dismissible"><p>Blocked log cleared.</p></div>
+            <?php endif; ?>
+
+            <p>
+                These submissions were refused, so they never reached Beehiiv or Meta and aren't in the Signups list.
+                The log keeps the last <?php echo (int) NR_Signup_Blocked::MAX; ?> for up to <?php echo (int) NR_Signup_Blocked::DAYS; ?> days.
+                The email is whatever the bot typed: often a real person's address used without their knowledge.
+            </p>
+
+            <div class="nr-tiles">
+                <?php foreach ($tiles as [$label, $value]) : ?>
+                    <div class="nr-tile">
+                        <div class="nr-tile__value"><?php echo esc_html(number_format_i18n((int) $value)); ?></div>
+                        <div class="nr-tile__label"><?php echo esc_html($label); ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
+            <div class="nr-card">
+                <div class="nr-card__bar">
+                    <span class="nr-count"><?php echo esc_html(number_format_i18n(count($log))); ?></span>
+                    <?php if ($log) : ?>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="nr-bar-right"
+                              onsubmit="return window.confirm('Clear the blocked log? Signups are not affected.');">
+                            <input type="hidden" name="action" value="nr_signup_blocked_clear" />
+                            <?php wp_nonce_field('nr_signup_blocked_clear'); ?>
+                            <button type="submit" class="button">Clear log</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+
+                <?php if (!$log) : ?>
+                    <p class="nr-empty">Nothing blocked yet.</p>
+                <?php else : ?>
+                    <table class="nr-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Email</th>
+                                <th scope="col">Why</th>
+                                <th scope="col">From</th>
+                                <th scope="col">When</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($log as $e) :
+                            $from = implode(', ', array_filter([$e['city'] ?? '', $e['country'] ?? ''])); ?>
+                            <tr>
+                                <td class="nr-email"><?php echo esc_html(($e['email'] ?? '') !== '' ? $e['email'] : '—'); ?></td>
+                                <td class="nr-source nr-why">
+                                    <?php echo esc_html(NR_Signup_Blocked::label((string) ($e['reason'] ?? ''))); ?>
+                                    <span class="nr-sub"><?php echo esc_html(($e['ua'] ?? '') !== '' ? $e['ua'] : 'No user agent'); ?></span>
+                                    <?php if (($e['page'] ?? '') !== '') : ?><span class="nr-sub"><?php echo esc_html($e['page']); ?></span><?php endif; ?>
+                                </td>
+                                <td class="nr-source">
+                                    <?php echo esc_html($from !== '' ? $from : 'Unknown'); ?>
+                                    <?php if (($e['ip'] ?? '') !== '') : ?><span class="nr-sub"><?php echo esc_html($e['ip']); ?></span><?php endif; ?>
+                                </td>
+                                <td class="nr-when"><?php echo esc_html(wp_date('M j, g:i a', (int) $e['t'])); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
         </div>
         <?php
     }

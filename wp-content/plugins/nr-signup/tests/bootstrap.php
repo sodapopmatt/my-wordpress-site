@@ -162,7 +162,7 @@ function wp_localize_script(...$a) {}
 $dir = dirname(__DIR__) . '/includes/';
 foreach ([
     'settings', 'store', 'context', 'attribution', 'turnstile', 'beehiiv', 'meta',
-    'queue', 'processor', 'rest', 'form', 'admin-api', 'admin', 'plugin',
+    'queue', 'blocked', 'processor', 'rest', 'form', 'admin-api', 'admin', 'plugin',
 ] as $f) {
     require_once $dir . "class-nr-signup-{$f}.php";
 }

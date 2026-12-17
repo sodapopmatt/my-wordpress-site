@@ -404,6 +404,63 @@ test('1.2.1 No user agent: refused even without Turnstile', function () {
     eq(count(t_calls('beehiiv')), 0, 'Beehiiv not called');
 });
 
+test('1.2.2 Blocked log: each refusal is recorded with why and where; real signups are not', function () {
+    configure(['turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret']);
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    $sg = ['HTTP_CF_IPCITY' => 'Singapore', 'HTTP_CF_IPCOUNTRY' => 'SG', 'HTTP_CF_CONNECTING_IP' => '198.51.100.7'];
+
+    NR_Signup_Processor::submit(['email' => 'victim@example.com'], server($sg), []);
+    $e = NR_Signup_Blocked::all()[0];
+    eq($e['reason'], 'no_ticket', 'direct request: no_ticket');
+    eq($e['email'], 'victim@example.com', 'email kept');
+    eq($e['city'] . '/' . $e['country'] . '/' . $e['ip'], 'Singapore/SG/198.51.100.7', 'where it came from');
+    eq($e['page'], '', 'no page');
+
+    NR_Signup_Processor::submit(params(), server(['HTTP_USER_AGENT' => ''] + $sg), []);
+    eq(NR_Signup_Blocked::all()[0]['reason'], 'no_user_agent', 'no user agent');
+
+    NR_Signup_Processor::submit(params(['nr_website' => 'http://spam']), server(), []);
+    eq(NR_Signup_Blocked::all()[0]['reason'], 'honeypot', 'honeypot');
+
+    t_http('POST', 'challenges.cloudflare.com', t_resp(200, ['success' => false, 'error-codes' => ['invalid-input-response']]));
+    NR_Signup_Processor::submit(params(['turnstile_token' => 'bad']), server(), []);
+    eq(NR_Signup_Blocked::all()[0]['reason'], 'failed', 'Cloudflare rejected');
+
+    $before = count(NR_Signup_Blocked::all());
+    NR_Signup_Processor::submit(params(['ts_diag' => ['reason' => 'not_loaded'], 'email' => 'reader@example.com']), server(), []);
+    eq(count(NR_Signup_Blocked::all()), $before, 'real browser with no ticket: not logged');
+    eq(NR_Signup_Blocked::count_since(time() - 60), 4, 'four blocked in the last minute');
+});
+
+test('1.2.2 Blocked log: rate-limited tries are recorded', function () {
+    configure();
+    beehiiv_lookup(404);
+    beehiiv_create(created_now());
+    meta_ok();
+    for ($i = 0; $i < NR_Signup_Processor::RATE_LIMIT + 1; $i++) {
+        $r = NR_Signup_Processor::submit(params(['email' => "r{$i}@example.com"]), server(), []);
+    }
+    eq($r['http'], 429, 'refused');
+    eq(NR_Signup_Blocked::all()[0]['reason'], 'rate_limited', 'logged as rate_limited');
+});
+
+test('1.2.2 Blocked log: capped, old entries dropped, junk ignored, clear empties it', function () {
+    $old = ['t' => time() - 31 * 86400, 'reason' => 'no_ticket'];
+    update_option(NR_Signup_Blocked::OPTION, [$old, 'junk', null]);
+    eq(NR_Signup_Blocked::all(), [], 'older than 30 days and junk dropped');
+    for ($i = 0; $i < NR_Signup_Blocked::MAX + 5; $i++) {
+        NR_Signup_Blocked::record('no_ticket', ['email' => "b{$i}@example.com"], server());
+    }
+    $all = NR_Signup_Blocked::all();
+    eq(count($all), NR_Signup_Blocked::MAX, 'capped');
+    eq($all[0]['email'], 'b' . (NR_Signup_Blocked::MAX + 4) . '@example.com', 'newest first');
+    NR_Signup_Blocked::record('made_up', ['email' => ['not a string'], 'page_url' => '<b>x</b>'], server());
+    eq(NR_Signup_Blocked::all()[0]['reason'] . '|' . NR_Signup_Blocked::all()[0]['email'] . '|' . NR_Signup_Blocked::all()[0]['page'], 'failed||x', 'unknown reason and bad input cleaned');
+    NR_Signup_Blocked::clear();
+    eq(NR_Signup_Blocked::all(), [], 'cleared');
+});
+
 test('1.2.1 Turnstile off: a request with a user agent still goes through', function () {
     configure();
     beehiiv_lookup(404);

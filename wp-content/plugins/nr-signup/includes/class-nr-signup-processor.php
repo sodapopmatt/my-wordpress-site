@@ -46,6 +46,7 @@ class NR_Signup_Processor {
     public static function submit(array $params, array $server, array $cookies, string $visitor_id = ''): array {
         // Honeypot: real people never see this field. Look successful so bots move on.
         if (!empty($params['nr_website'])) {
+            NR_Signup_Blocked::record('honeypot', $params, $server);
             return self::ok(false);
         }
 
@@ -59,6 +60,7 @@ class NR_Signup_Processor {
         }
 
         if (self::rate_limited($ctx['ip'])) {
+            NR_Signup_Blocked::record('rate_limited', $params, $server);
             return self::error(429, 'rate_limited');
         }
 
@@ -72,7 +74,9 @@ class NR_Signup_Processor {
         }
 
         $bot = NR_Signup_Turnstile::verify((string) ($params['turnstile_token'] ?? ''), $ctx['ip']);
-        if ($bot === 'failed' || self::direct_request($bot, $params, $ctx)) {
+        $blocked = $bot === 'failed' ? 'failed' : self::direct_request($bot, $params, $ctx);
+        if ($blocked !== '') {
+            NR_Signup_Blocked::record($blocked, $params, $server);
             return self::error(400, 'verification_failed');
         }
 
@@ -310,13 +314,15 @@ class NR_Signup_Processor {
      * (with Turnstile on) no bot-check ticket and no diagnostic from the page's script.
      * In a real browser where Cloudflare's check fails to load (e.g. Facebook's in-app
      * browser), nr-signup.js still sends ts_diag, so those readers are not affected.
+     *
+     * @return string '' if it looks like a browser, else the reason for NR_Signup_Blocked.
      */
-    private static function direct_request(string $bot, array $params, array $ctx): bool {
+    private static function direct_request(string $bot, array $params, array $ctx): string {
         if ($ctx['user_agent'] === '') {
-            return true;
+            return 'no_user_agent';
         }
         $diag = $params['ts_diag'] ?? null;
-        return $bot === 'missing' && !(is_array($diag) && isset($diag['reason']));
+        return $bot === 'missing' && !(is_array($diag) && isset($diag['reason'])) ? 'no_ticket' : '';
     }
 
     private static function rate_limited(string $ip): bool {
