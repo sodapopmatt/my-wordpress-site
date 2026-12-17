@@ -3,7 +3,7 @@
  * Plugin Name: NNR Events
  * Description: Manual event backend for News N' Roses. Provides an Event post type, event categories, and an [nnr_events] shortcode for embedding event listings on any page.
  * Version: 1.19.0
- * Author: News N' Roses
+ * Author: Matthew Ramirez
  * Text Domain: nnr-events
  */
 
