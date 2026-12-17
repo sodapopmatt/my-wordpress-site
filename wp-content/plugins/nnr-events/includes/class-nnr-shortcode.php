@@ -320,7 +320,7 @@ class NNR_Shortcode {
 		ob_start();
 		while ( $query->have_posts() ) :
 			$query->the_post();
-			$event = $this->get_event_data( get_the_ID() );
+			$event = self::get_event_data( get_the_ID() );
 			$events_for_schema[] = $event;
 
 			if ( $event['sort_date'] && $event['sort_date'] !== $group_date ) {
@@ -380,14 +380,27 @@ class NNR_Shortcode {
 		return $style_props ? sprintf( ' style="%s;"', esc_attr( implode( ';', $style_props ) ) ) : '';
 	}
 
-	private function get_event_data( $post_id ) {
+	/**
+	 * The title without emoji, for places where emoji look out of place or
+	 * read as spam: web addresses, page titles, headings and search markup.
+	 * Cards still show the full title.
+	 */
+	public static function plain_title( $title ) {
+		$title = html_entity_decode( (string) $title, ENT_QUOTES, 'UTF-8' );
+		// Pictographs, symbols and dingbats, plus the invisible joiners and
+		// variation selectors that combine them.
+		$title = preg_replace( '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{2300}-\x{23FF}\x{FE00}-\x{FE0F}\x{200D}\x{20E3}\x{E0020}-\x{E007F}]/u', '', $title );
+		return trim( preg_replace( '/\s+/u', ' ', (string) $title ) );
+	}
+
+	public static function get_event_data( $post_id ) {
 		$sessions      = get_post_meta( $post_id, '_nnr_sessions', true );
 		$multi_session = '1' === get_post_meta( $post_id, '_nnr_multi_session', true ) && is_array( $sessions ) && ! empty( $sessions );
 
 		return array(
 			'id'            => $post_id,
 			'title'         => get_the_title( $post_id ),
-			'permalink'     => '',
+			'permalink'     => get_permalink( $post_id ),
 			'description'   => self::get_description( $post_id ),
 			'image'         => self::get_image_url( $post_id ),
 			'start_date'    => get_post_meta( $post_id, '_nnr_start_date', true ),
@@ -597,88 +610,22 @@ class NNR_Shortcode {
 			. '<span class="nnr-event-card__day-abbr">' . esc_html( $abbr ) . '</span>';
 	}
 
-	private static function format_time( $time_24h ) {
+	public static function format_time( $time_24h ) {
 		$ts = strtotime( $time_24h );
 		return $ts ? date_i18n( 'g:i A', $ts ) : $time_24h;
 	}
 
 	private function render_schema( $events ) {
 		$nodes = array();
-
 		foreach ( $events as $event ) {
-			if ( empty( $event['start_date'] ) || empty( $event['ticket_url'] ) ) {
-				continue;
-			}
-
-			// For a recurring event, start_date is just a fixed weekday
-			// anchor — schema.org should advertise the next actual
-			// occurrence (sort_date), not that frozen date.
-			// A one-time event's sort_date can be "today" while it runs, so
-			// it advertises its real start date instead.
-			$start_day = $event['recurring'] ? $event['sort_date'] : $event['start_date'];
-			$start     = $start_day . ( $event['start_time'] ? 'T' . $event['start_time'] . ':00' : '' );
-
-			$node = array(
-				'@type'     => 'Event',
-				'name'      => $event['title'],
-				'startDate' => $start,
-				'url'       => $event['ticket_url'],
-				'eventAttendanceMode' => 'https://schema.org/OfflineEventAttendanceMode',
-				'eventStatus' => 'https://schema.org/EventScheduled',
-			);
-
-			if ( $event['end_date'] ) {
-				$node['endDate'] = $event['end_date'] . ( $event['end_time'] ? 'T' . $event['end_time'] . ':00' : '' );
-			}
-
-			if ( $event['venue'] || $event['address'] ) {
-				$location = array(
-					'@type' => 'Place',
-					'name'  => $event['venue'] ? $event['venue'] : $event['address'],
-				);
-				// Only include address when we actually have one — an empty
-				// string here reads as invalid/missing to structured data
-				// validators, which is worse than the field being absent.
-				if ( $event['address'] ) {
-					$location['address'] = $event['address'];
-				}
-				$node['location'] = $location;
-			}
-
-			// The venue is usually who's actually running a listing like
-			// this (e.g. a bar hosting its own trivia night), so it doubles
-			// as organizer rather than leaving the field unset. Without a
-			// venue, fall back to this site as the listing's publisher so
-			// the field is never missing.
-			if ( $event['venue'] ) {
-				$node['organizer'] = array(
-					'@type' => 'Organization',
-					'name'  => $event['venue'],
-				);
-			} else {
-				$node['organizer'] = array(
-					'@type' => 'Organization',
-					'name'  => get_bloginfo( 'name' ),
-					'url'   => home_url( '/' ),
-				);
-			}
-
-			if ( $event['image'] ) {
-				$node['image'] = array( $event['image'] );
-			}
-
-			if ( $event['description'] ) {
-				$node['description'] = wp_strip_all_tags( $event['description'] );
-			}
-
-			$offer = $this->price_to_offer( $event['price'], $event['ticket_url'], $event['id'] );
-			if ( $offer ) {
-				$node['offers'] = $offer;
-			}
-
-			$nodes[] = $node;
+			// One entry per event here: the listing only needs to point
+			// search engines at each event's own page.
+			$nodes = array_merge( $nodes, self::build_schema_nodes( $event, 1 ) );
 		}
+		return self::schema_script( $nodes );
+	}
 
+	public static function schema_script( $nodes ) {
 		if ( empty( $nodes ) ) {
 			return '';
 		}
@@ -692,10 +639,126 @@ class NNR_Shortcode {
 	}
 
 	/**
+	 * schema.org Event entries for one event. A multi-day event with
+	 * different times each day becomes one entry per upcoming day (up to
+	 * $max_days), as Google asks for events with several dates.
+	 */
+	public static function build_schema_nodes( $event, $max_days = 1 ) {
+		if ( empty( $event['start_date'] ) ) {
+			return array();
+		}
+
+		$days = array();
+		if ( $event['multi_session'] ) {
+			list( $shown, $more ) = self::split_sessions( $event['sessions'], $max_days );
+			foreach ( $shown as $session ) {
+				$days[] = array(
+					'start' => $session['date'] . ( ! empty( $session['start_time'] ) ? 'T' . $session['start_time'] . ':00' : '' ),
+					'end'   => ! empty( $session['end_time'] ) ? $session['date'] . 'T' . $session['end_time'] . ':00' : '',
+				);
+			}
+			unset( $more );
+		} else {
+			// For a recurring event, start_date is just a fixed weekday
+			// anchor — schema.org should advertise the next actual
+			// occurrence (sort_date), not that frozen date.
+			// A one-time event's sort_date can be "today" while it runs, so
+			// it advertises its real start date instead.
+			$start_day = $event['recurring'] ? $event['sort_date'] : $event['start_date'];
+			$end       = '';
+			if ( $event['end_date'] ) {
+				$end = $event['end_date'] . ( $event['end_time'] ? 'T' . $event['end_time'] . ':00' : '' );
+			}
+			$days[] = array(
+				'start' => $start_day . ( $event['start_time'] ? 'T' . $event['start_time'] . ':00' : '' ),
+				'end'   => $end,
+			);
+		}
+
+		$base  = self::build_schema_base( $event );
+		$nodes = array();
+		foreach ( $days as $day ) {
+			$node = array(
+				'@type'     => 'Event',
+				'name'      => $base['name'],
+				'startDate' => $day['start'],
+			);
+			if ( $day['end'] ) {
+				$node['endDate'] = $day['end'];
+			}
+			$nodes[] = array_merge( $node, $base );
+		}
+		return $nodes;
+	}
+
+	/**
+	 * Everything in an Event entry except its dates.
+	 */
+	private static function build_schema_base( $event ) {
+		$name = self::plain_title( $event['title'] );
+		$node = array(
+			'name'                => '' !== $name ? $name : $event['title'],
+			'url'                 => $event['permalink'] ? $event['permalink'] : $event['ticket_url'],
+			'eventAttendanceMode' => 'https://schema.org/OfflineEventAttendanceMode',
+			'eventStatus'         => 'https://schema.org/EventScheduled',
+		);
+
+		if ( $event['venue'] || $event['address'] ) {
+			$location = array(
+				'@type' => 'Place',
+				'name'  => $event['venue'] ? $event['venue'] : $event['address'],
+			);
+			// Only include address when we actually have one — an empty
+			// string here reads as invalid/missing to structured data
+			// validators, which is worse than the field being absent.
+			if ( $event['address'] ) {
+				$location['address'] = $event['address'];
+			}
+			$node['location'] = $location;
+		}
+
+		// The venue is usually who's actually running a listing like
+		// this (e.g. a bar hosting its own trivia night), so it doubles
+		// as organizer rather than leaving the field unset. Without a
+		// venue, fall back to this site as the listing's publisher so
+		// the field is never missing.
+		if ( $event['venue'] ) {
+			$node['organizer'] = array(
+				'@type' => 'Organization',
+				'name'  => $event['venue'],
+			);
+		} else {
+			$node['organizer'] = array(
+				'@type' => 'Organization',
+				'name'  => get_bloginfo( 'name' ),
+				'url'   => home_url( '/' ),
+			);
+		}
+
+		if ( $event['image'] ) {
+			$node['image'] = array( $event['image'] );
+		}
+
+		if ( $event['description'] ) {
+			$node['description'] = wp_strip_all_tags( $event['description'] );
+		}
+
+		// The offer points at where tickets are sold, or at the event's own
+		// page when there is no ticket link.
+		$offer_url = $event['ticket_url'] ? $event['ticket_url'] : $event['permalink'];
+		$offer     = $offer_url ? self::price_to_offer( $event['price'], $offer_url, $event['id'] ) : null;
+		if ( $offer ) {
+			$node['offers'] = $offer;
+		}
+
+		return $node;
+	}
+
+	/**
 	 * Only emit an Offer when the price string is unambiguous ("Free" or a clean "$N").
 	 * Ranged/mixed strings like "$15-20" are left out rather than guessing.
 	 */
-	private function price_to_offer( $price, $url, $post_id ) {
+	private static function price_to_offer( $price, $url, $post_id ) {
 		$price = trim( (string) $price );
 
 		if ( '' === $price ) {

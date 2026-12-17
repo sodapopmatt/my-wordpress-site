@@ -24,13 +24,8 @@ if ( $event['recurring'] ) {
 ?>
 <div class="nnr-event-card">
 	<?php if ( $show_image ) : ?>
-		<div
-			class="nnr-event-card__image"
-			role="button"
-			tabindex="0"
-			data-nnr-lightbox="<?php echo esc_url( $event['image'] ); ?>"
-			aria-label="<?php echo esc_attr( sprintf( /* translators: %s: event title */ __( 'View larger image for %s', 'nnr-events' ), $event['title'] ) ); ?>"
-		><?php /* An <img> rather than a CSS background, so the browser only downloads it once the card nears the screen. */ ?><img src="<?php echo esc_url( $event['image'] ); ?>" alt="" loading="lazy" decoding="async" /></div>
+		<?php /* Leads to the same page as the title, so it's skipped by keyboard and screen readers to avoid a duplicate link. */ ?>
+		<a class="nnr-event-card__image" href="<?php echo esc_url( $event['permalink'] ); ?>" tabindex="-1" aria-hidden="true"><?php /* An <img> rather than a CSS background, so the browser only downloads it once the card nears the screen. */ ?><img src="<?php echo esc_url( $event['image'] ); ?>" alt="" loading="lazy" decoding="async" /></a>
 	<?php endif; ?>
 
 	<div class="nnr-event-card__body">
@@ -110,7 +105,7 @@ if ( $event['recurring'] ) {
 			<div class="nnr-event-card__range"><?php echo $range_note; /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped in format_date_range_note() */ ?></div>
 		<?php endif; ?>
 
-		<h3 class="nnr-event-card__title"><?php echo esc_html( $event['title'] ); ?></h3>
+		<h3 class="nnr-event-card__title"><a href="<?php echo esc_url( $event['permalink'] ); ?>"><?php echo esc_html( $event['title'] ); ?></a></h3>
 
 		<?php if ( $event['venue'] || $event['address'] ) : ?>
 			<?php $maps_url = NNR_Shortcode::get_maps_url( $event ); ?>

@@ -42,14 +42,23 @@ class NNR_CPT {
 			'event',
 			array(
 				'labels'              => $labels,
-				'public'              => false,
-				'publicly_queryable'  => false,
+				// Each event has its own page at /pasadena-events/{slug}/
+				// (see NNR_Event_Page). The listing page itself is a normal
+				// page holding the [nnr_events] shortcode, so no archive.
+				'public'              => true,
+				'publicly_queryable'  => true,
 				'exclude_from_search' => true,
 				'has_archive'         => false,
-				'rewrite'             => false,
-				'query_var'           => false,
+				'rewrite'             => array(
+					'slug'       => NNR_Event_Page::URL_BASE,
+					'with_front' => false,
+					'feeds'      => false,
+					'pages'      => false,
+				),
+				'query_var'           => true,
 				'show_ui'             => true,
 				'show_in_menu'        => true,
+				'show_in_nav_menus'   => false,
 				'show_in_admin_bar'   => true,
 				'show_in_rest'        => true,
 				'menu_icon'           => 'dashicons-calendar-alt',

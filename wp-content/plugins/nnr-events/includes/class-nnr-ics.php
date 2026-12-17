@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Serves a downloadable .ics file for a single event via ?nnr_ics_event={id}.
- * No rewrite rules needed since the event CPT isn't publicly queryable anyway.
+ * A query argument rather than an address rule, so it works on any page.
  */
 class NNR_ICS {
 
