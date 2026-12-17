@@ -106,7 +106,7 @@ $nnr_render_date_line = function ( $line ) {
 };
 
 $maps_url    = NNR_Shortcode::get_maps_url( $event );
-$google_url  = $event['multi_session'] ? '' : NNR_ICS::get_google_url( $event['id'] );
+list( $calendar_sessions ) = NNR_Shortcode::split_sessions( $event['sessions'], 3 );
 $button_text = $event['button_text'] ? $event['button_text'] : __( 'Get Tickets', 'nnr-events' );
 
 // A few other upcoming events, soonest first.
@@ -178,7 +178,10 @@ endif;
 						<?php if ( $date_lines ) : ?>
 							<div class="nnr-event-page__fact">
 								<dt><?php esc_html_e( 'When', 'nnr-events' ); ?></dt>
-								<dd>
+								<dd class="nnr-event-page__when">
+									<?php if ( ! $has_ended && $event['start_date'] ) : ?>
+										<?php include NNR_EVENTS_PATH . 'templates/parts/calendar-menu.php'; ?>
+									<?php endif; ?>
 									<?php
 									// A long run shows its first few dates, with the rest behind a toggle.
 									$shown_lines = array_slice( $date_lines, 0, 6 );
@@ -211,14 +214,12 @@ endif;
 							<div class="nnr-event-page__fact">
 								<dt><?php esc_html_e( 'Where', 'nnr-events' ); ?></dt>
 								<dd>
-									<?php if ( $event['venue'] ) : ?>
+									<?php if ( $event['venue'] && $event['address'] ) : ?>
 										<span class="nnr-event-page__line nnr-event-page__venue"><?php echo esc_html( $event['venue'] ); ?></span>
-									<?php endif; ?>
-									<?php if ( $event['address'] ) : ?>
-										<span class="nnr-event-page__line is-muted"><?php echo esc_html( $event['address'] ); ?></span>
-									<?php endif; ?>
-									<?php if ( $maps_url ) : ?>
-										<a class="nnr-event-page__line nnr-event-page__map" href="<?php echo esc_url( $maps_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open in Google Maps', 'nnr-events' ); ?></a>
+										<a class="nnr-event-page__line is-muted nnr-event-page__map" href="<?php echo esc_url( $maps_url ); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e( 'Open in Google Maps', 'nnr-events' ); ?>"><?php echo esc_html( $event['address'] ); ?></a>
+									<?php else : ?>
+										<?php /* Only a venue or only an address: that one line opens the map. */ ?>
+										<a class="nnr-event-page__line nnr-event-page__venue nnr-event-page__map" href="<?php echo esc_url( $maps_url ); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e( 'Open in Google Maps', 'nnr-events' ); ?>"><?php echo esc_html( $event['venue'] ? $event['venue'] : $event['address'] ); ?></a>
 									<?php endif; ?>
 								</dd>
 							</div>
@@ -232,19 +233,29 @@ endif;
 						<?php endif; ?>
 					</dl>
 
-					<?php if ( ! $has_ended ) : ?>
-						<div class="nnr-event-page__actions">
-							<?php if ( $event['ticket_url'] ) : ?>
-								<a class="nnr-event-page__cta" href="<?php echo esc_url( $event['ticket_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $button_text ); ?> &#8599;</a>
-							<?php endif; ?>
-							<?php if ( $event['start_date'] ) : ?>
-								<?php if ( $google_url ) : ?>
-									<a class="nnr-event-page__secondary" href="<?php echo esc_url( $google_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Add to Google Calendar', 'nnr-events' ); ?></a>
-								<?php endif; ?>
-								<a class="nnr-event-page__secondary" href="<?php echo esc_url( NNR_ICS::get_url( $event['id'] ) ); ?>" rel="nofollow"><?php echo esc_html( $event['multi_session'] ? __( 'Add all dates to calendar (.ics)', 'nnr-events' ) : __( 'Apple / Outlook (.ics)', 'nnr-events' ) ); ?></a>
-							<?php endif; ?>
-						</div>
-					<?php endif; ?>
+					<div class="nnr-event-page__actions">
+						<?php if ( ! $has_ended && $event['ticket_url'] ) : ?>
+							<a class="nnr-event-page__cta" href="<?php echo esc_url( $event['ticket_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $button_text ); ?> &#8599;</a>
+						<?php endif; ?>
+						<?php /* Phones open their share sheet; computers copy the link (frontend.js). */ ?>
+						<button
+							type="button"
+							class="nnr-event-page__share"
+							data-nnr-share-url="<?php echo esc_url( $event['permalink'] ); ?>"
+							data-nnr-share-title="<?php echo esc_attr( '' !== $plain_title ? $plain_title : $event['title'] ); ?>"
+							title="<?php esc_attr_e( 'Share this event', 'nnr-events' ); ?>"
+							aria-label="<?php esc_attr_e( 'Share this event', 'nnr-events' ); ?>"
+						>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+								<circle cx="18" cy="5" r="3"></circle>
+								<circle cx="6" cy="12" r="3"></circle>
+								<circle cx="18" cy="19" r="3"></circle>
+								<line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+								<line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+							</svg>
+						</button>
+						<span class="nnr-event-page__share-note" role="status" aria-live="polite" data-nnr-copied-text="<?php esc_attr_e( 'Link copied', 'nnr-events' ); ?>"></span>
+					</div>
 				</div>
 			</div>
 
@@ -258,7 +269,7 @@ endif;
 			<?php if ( shortcode_exists( 'nr_signup' ) ) : ?>
 				<section class="nnr-event-page__signup">
 					<h2><?php esc_html_e( 'Never miss what’s happening in Pasadena', 'nnr-events' ); ?></h2>
-					<p><?php esc_html_e( 'Get the best local events in your inbox with the News N’ Roses newsletter. It’s free.', 'nnr-events' ); ?></p>
+					<p><?php esc_html_e( 'Get the best local events straight to your inbox. For free.', 'nnr-events' ); ?></p>
 					<?php echo do_shortcode( '[nr_signup location="event-page"]' ); ?>
 				</section>
 			<?php endif; ?>

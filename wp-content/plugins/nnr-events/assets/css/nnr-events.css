@@ -262,6 +262,15 @@
 	margin-top: 0.1rem;
 }
 
+/* "+ N more dates" on a listing card: plain text, the card itself is the link. */
+.nnr-event-card__more-count {
+	font-size: 0.78rem;
+	font-weight: 600;
+	color: var(--nnr-text-muted);
+	padding: 0.15rem 0;
+}
+
+/* The expandable date list on an event page. */
 .nnr-event-card__more-dates summary {
 	display: inline-block;
 	list-style: none;
@@ -314,27 +323,20 @@
 	text-decoration: none;
 }
 
-.nnr-event-card__title a:hover,
+/* A click anywhere on the card opens the event page (frontend.js), and its text can still be highlighted. */
+.nnr-event-card {
+	cursor: pointer;
+}
+
+.nnr-event-card:hover .nnr-event-card__title a,
 .nnr-event-card__title a:focus-visible {
 	color: var(--nnr-accent);
-	text-decoration: underline;
 }
 
 .nnr-event-card__venue {
 	font-size: 0.88rem;
 	font-weight: 600;
 	color: var(--nnr-text);
-}
-
-.nnr-event-card__venue-link {
-	color: inherit;
-	text-decoration: none;
-}
-
-.nnr-event-card__venue-link:hover,
-.nnr-event-card__venue-link:focus {
-	text-decoration: underline;
-	color: var(--nnr-accent);
 }
 
 .nnr-event-card__addr {
@@ -351,23 +353,6 @@
 	-webkit-line-clamp: 4;
 	line-clamp: 4;
 	overflow: hidden;
-}
-
-.nnr-event-card__read-more {
-	align-self: flex-start;
-	font-family: inherit;
-	font-size: 0.82rem;
-	font-weight: 700;
-	color: var(--nnr-accent);
-	background: none;
-	border: none;
-	padding: 0;
-	margin-top: -0.15rem;
-	cursor: pointer;
-}
-
-.nnr-event-card__read-more[hidden] {
-	display: none;
 }
 
 .nnr-event-card__excerpt p {
@@ -470,28 +455,6 @@
 	color: var(--nnr-text);
 }
 
-.nnr-event-card__cta {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	text-decoration: none;
-	background: var(--nnr-accent);
-	color: #fff;
-	font-size: 0.82rem;
-	font-weight: 700;
-	padding: 0.5rem 0.85rem;
-	border-radius: 8px;
-	transition: background 0.15s ease;
-	flex-shrink: 0;
-	margin-left: auto;
-}
-
-.nnr-event-card__cta:hover,
-.nnr-event-card__cta:focus {
-	background: var(--nnr-accent-hover);
-	color: #fff !important;
-}
-
 .nnr-lightbox {
 	position: fixed;
 	inset: 0;
@@ -540,83 +503,6 @@
 
 body.nnr-lightbox-open {
 	overflow: hidden;
-}
-
-.nnr-text-modal {
-	position: fixed;
-	inset: 0;
-	z-index: 10000;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 1.5rem;
-	background: rgba(20, 14, 12, 0.65);
-}
-
-.nnr-text-modal[hidden] {
-	display: none;
-}
-
-.nnr-text-modal__panel {
-	position: relative;
-	width: 100%;
-	max-width: 460px;
-	max-height: 80vh;
-	overflow-y: auto;
-	background: var(--nnr-surface, #fff);
-	border-radius: 14px;
-	padding: 1.5rem;
-	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-}
-
-.nnr-text-modal__title {
-	font-size: 1.1rem;
-	font-weight: 700;
-	margin: 0 2rem 0.75rem 0;
-	color: var(--nnr-text, #241a17);
-}
-
-.nnr-text-modal__body {
-	font-size: 0.92rem;
-	line-height: 1.6;
-	color: var(--nnr-text-muted, #6f625c);
-}
-
-.nnr-text-modal__body p {
-	margin: 0 0 0.75em;
-}
-
-.nnr-text-modal__body p:last-child {
-	margin-bottom: 0;
-}
-
-.nnr-text-modal__body a {
-	color: var(--nnr-accent, #a13a4c);
-	text-decoration: underline;
-}
-
-.nnr-text-modal__close {
-	position: absolute;
-	top: 0.9rem;
-	right: 0.9rem;
-	width: 2rem;
-	height: 2rem;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: none;
-	color: var(--nnr-text-muted, #6f625c);
-	border: none;
-	border-radius: 999px;
-	font-size: 1.4rem;
-	line-height: 1;
-	cursor: pointer;
-}
-
-.nnr-text-modal__close:hover,
-.nnr-text-modal__close:focus-visible {
-	background: var(--nnr-badge-bg, #eaf0dd);
-	outline: none;
 }
 
 /* ------------------------------------------------------------------ */
@@ -782,10 +668,27 @@ body.nnr-lightbox-open {
 	color: var(--nnr-text-muted);
 }
 
+/* The address itself opens Google Maps: a faint underline says it's a link. */
 .nnr-event-page a.nnr-event-page__map {
-	font-size: 0.9rem;
-	color: var(--nnr-accent);
 	text-decoration: underline;
+	text-decoration-color: var(--nnr-border);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+	transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.nnr-event-page a.nnr-event-page__map {
+	color: var(--nnr-text);
+}
+
+.nnr-event-page a.nnr-event-page__map.is-muted {
+	color: var(--nnr-text-muted);
+}
+
+.nnr-event-page a.nnr-event-page__map:hover,
+.nnr-event-page a.nnr-event-page__map:focus-visible {
+	color: var(--nnr-accent);
+	text-decoration-color: currentColor;
 }
 
 .nnr-event-page__actions {
@@ -814,11 +717,75 @@ body.nnr-lightbox-open {
 	color: #fff;
 }
 
-.nnr-event-page a.nnr-event-page__secondary {
+/* Share icon beside Get Tickets, the same height. */
+.nnr-event-page button.nnr-event-page__share {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 3.1rem;
+	height: 3.1rem;
+	margin: 0;
+	padding: 0;
+	border: 1.5px solid var(--nnr-border);
+	border-radius: 10px !important;
+	background: var(--nnr-surface);
+	color: var(--nnr-accent);
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.nnr-event-page button.nnr-event-page__share:hover,
+.nnr-event-page button.nnr-event-page__share:focus-visible {
+	border-color: var(--nnr-accent);
+	background: var(--nnr-badge-bg);
+}
+
+.nnr-event-page__share svg {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
+.nnr-event-page__share-note {
 	font-size: 0.88rem;
 	font-weight: 600;
-	color: var(--nnr-accent);
-	text-decoration: underline;
+	color: var(--nnr-text-muted);
+}
+
+/* Add-to-calendar icon, top right of the When row. */
+.nnr-event-page__when > .nnr-event-card__cal {
+	float: right;
+	margin: -0.1rem 0 0.25rem 0.75rem;
+}
+
+.nnr-event-page__when .nnr-event-card__ics {
+	width: 2.1rem;
+	height: 2.1rem;
+	top: 0;
+	border-radius: 8px !important;
+	background: var(--nnr-badge-bg);
+	opacity: 1;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nnr-event-page__when .nnr-event-card__ics svg {
+	width: 1.1rem;
+	height: 1.1rem;
+}
+
+.nnr-event-page__when .nnr-event-card__ics:hover,
+.nnr-event-page__when .nnr-event-card__ics:focus-visible,
+.nnr-event-page__when .nnr-event-card__ics[aria-expanded="true"] {
+	background: var(--nnr-accent);
+	color: #fff;
+}
+
+.nnr-event-page__when .nnr-event-card__cal-menu {
+	left: auto;
+	right: 0;
+}
+
+.nnr-event-page__when .nnr-event-card__cal-menu a {
+	font-size: 0.88rem;
 }
 
 .nnr-event-page__description {
@@ -1001,7 +968,6 @@ body.nnr-lightbox-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.nnr-event-card__cta,
 	.nnr-event-card {
 		transition: none;
 	}
